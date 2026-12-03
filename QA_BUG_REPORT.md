@@ -12,7 +12,7 @@
 
 | Total Items | Resolved | Open (QA Part 2) | Critical (P1) | High (P1/P2) | Medium (P2/P3) | Feature / Enhancement |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **14** | **12** | **2 Open** | **0 Open** (1 Resolved) | **0 Open** (3 Resolved) | **1 Open** (5 Resolved) | **1 Open Feature Gap** |
+| **14** | **13** | **1 Open** | **0 Open** (1 Resolved) | **0 Open** (3 Resolved) | **1 Open** (5 Resolved) | **0 Open** (1 Resolved) |
 
 ---
 
@@ -33,7 +33,7 @@
 | **BUG-011** | Spurious Chrome Extension Errors on Missing Camera/Mic Hardware Fallback | [record.js:1075](record.js#L1075), [record.js:1120](record.js#L1120) | **Low** | **P3** | `Resolved` | User without webcam/mic enables Face Cam or Microphone in recorder deck | Fast-paths non-existent hardware without redundant calls; logs benign device absence at info level. |
 | **BUG-012** | Stationary Cursor Highlight Rendered When Telemetry Is Absent | [zoom-analyzer.js:1306](zoom-analyzer.js#L1306), [editor.js:639](editor.js#L639), [editor.js:2550](editor.js#L2550) | **Medium** | **P2** | `Resolved` | User records a restricted page (`chrome-extension://*`, `chrome://*`) and enables Cursor Highlight | Returns null instead of synthetic static focal points; shows clear telemetry notification in UI. |
 | **BUG-013** | Pulse Style & Ripple Waves Lack Immediate Visual Feedback on Change | [editor.js:2436](editor.js#L2436), [editor.js:7938](editor.js#L7938) | **Medium** | **P2** | `Open` | User selects different Pulse Style or Ripple Waves from dropdowns while video is paused | No visible preview on video canvas or sandbox, leading user to believe dropdowns are broken. |
-| **GAP-001** | Middle-Cut / Video Splitting & Non-Contiguous Trimming Not Supported | [editor.js:3812](editor.js#L3812), [editor.js:6030](editor.js#L6030), [video-processor.js:219](video-processor.js#L219) | **Feature Gap** | **P2** | `Open` | User attempts to cut/delete an unwanted section from the middle of the video | Timeline only supports 2-point start/end trim; `Split (S)` only splits Zoom Segments. |
+| **GAP-001** | Middle-Cut / Video Splitting & Non-Contiguous Trimming Not Supported | [editor.js](editor.js), [editor.html](editor.html), [video-processor.js](video-processor.js) | **Feature Gap** | **P2** | `Resolved` | User attempts to cut/delete an unwanted section from the middle of the video | Implemented CapCut-style unlimited Split Clip (`C`/`X`), Delete Left (`Q`), Delete Right (`W`), Trash Delete (`Delete`), 60fps preview auto-skip, and glitch-free multi-segment export with 12ms audio micro-fades. |
 
 ---
 
@@ -326,23 +326,11 @@
 
 ### GAP-001: Middle-Cut / Video Splitting & Non-Contiguous Trimming Not Supported
 
-* **Module / File:** `editor.js` (Lines 3774-3815, 6030-6117), `video-processor.js` (Lines 219-225, 660, 787-1110)
-* **Severity:** **Feature Gap / Architectural Limitation** | **Priority:** **P2** | **Status:** `Open`
+* **Module / File:** `editor.js`, `editor.html`, `video-processor.js`
+* **Severity:** **Feature Gap / Architectural Limitation** | **Priority:** **P2** | **Status:** `Resolved`
 * **Trigger Condition:** User attempts to cut, slice, or delete an unwanted section from the middle of the recorded video on the timeline.
-* **Steps to Reproduce:**
-  1. Open a recording with mistakes or pauses in the middle of the timeline.
-  2. Move playhead to the middle and click the timeline toolbar `Split (S)` button.
-* **Actual Result:**
-  * The `Split (S)` button does not cut the video; it only splits or creates a **Zoom Segment** (`zoomSegments`) — the blue zoom camera pill.
-  * The yellow scissor handles on the timeline only drag inward from the very beginning (`trimStart`) and very end (`trimEnd`).
-  * There is no tool or UI to mark an IN/OUT slice in the middle of the video, delete it, or export a stitched video excluding the cut middle section.
-* **Expected Result:**
-  * Capability to perform a middle-cut / razor slice (e.g. cut section from 0:15 to 0:30, ripple delete, and seamlessly join 0:00-0:15 with 0:30-end in both preview playback and exported MP4/WebM).
-* **Root Cause:**
-  1. **Single Linear Range Data Model:** `trimHandles` is modeled strictly as `{ start: number, end: number }` (single continuous range from `start` to `end`).
-  2. **Linear Rendering Pipeline in `video-processor.js`:** Export iterates linearly through `currentTime` from `startTime` to `endTime`: `await this.processFrames(zoomSegments, videoWidth, videoHeight, startTime, endTime, targetFps, onProgress)`. It does not support non-contiguous frame intervals or multiple video segments.
-  3. **Misleading UI affordance:** The toolbar button `Split (S)` has a split/scissor icon and shortcut that video editors expect to slice video tracks, but its implementation (`splitAtPlayhead()`) only partitions zoom telemetry pills.
-* **Proposed Architecture for Future Implementation:**
-  1. **Multi-Segment Model:** Transition `trimHandles` to a list of active timeline intervals: `activeSegments: [{ start: number, end: number }, ...]`.
-  2. **Timeline Slice UI:** Allow pressing `S` or a dedicated Razor tool to create a cut boundary on the video track, select a middle slice, and press `Delete` to remove it (ripple-join).
-  3. **Non-Contiguous Playback & Export:** Update playback loop in `editor.js` to jump across deleted gaps, and update `video-processor.js` to process frames across each active segment into a continuous encoded stream.
+* **Resolution Implemented (CapCut-Style Split & Delete):**
+  1. **Non-Destructive `videoClips` Engine (`editor.js`):** Supports unlimited splits (`splitVideoClipAtPlayhead`), clip deletion (`deleteSelectedVideoClip`), instant restore (`restoreVideoClipById`), Delete Left (`Q`), Delete Right (`W`), draggable cut-seam handles, and full Undo/Redo (`saveState`/`undo`/`redo`). Uses O(1) memoized `getKeptSegments()` merging untouched split seams.
+  2. **CapCut-Style Timeline UI (`editor.html`):** Added `.clip-tools-group` (`Cut (C)`, `Delete Left (Q)`, `Delete Right (W)`, `Trash (Delete)`), `#videoClipsLayer` segmented clip pills, `#cutGapsOverlayLayer` striped dim masks, and updated `#shortcutsModal`.
+  3. **60fps Preview Auto-Skip (`editor.js`):** Preview `requestAnimationFrame` loop and `togglePlay()` seamlessly skip deleted middle clips while keeping Face Cam PiP synchronized.
+  4. **Glitch-Free Multi-Segment Export (`video-processor.js`):** Added `keptSegments` forwarding, `MediaRecorder.pause()` / `resume()` + `requestVideoFrameCallback` seek synchronization across cuts, Web Audio `exportGainNode` 12ms micro-fades (zero audio clicks/pops), accurate net-duration progress bar, and WebM EBML duration header patching. Zero overhead fast-path preserved when no middle clips are deleted.

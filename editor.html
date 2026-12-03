@@ -1240,7 +1240,7 @@
       top: 20px;
       left: 0;
       right: 0;
-      height: 34px;
+      height: 32px;
       pointer-events: none;
       z-index: 4;
     }
@@ -1262,10 +1262,10 @@
     /* Manual Blur segments layer on timeline */
     .blur-segments-layer {
       position: absolute;
-      top: 54px;
+      top: 52px;
       left: 0;
       right: 0;
-      height: 22px;
+      height: 20px;
       border-top: 1px solid rgba(255, 255, 255, 0.045);
       background: rgba(6, 182, 212, 0.025);
       pointer-events: none;
@@ -1383,21 +1383,47 @@
       display: block;
     }
 
-    /* Click Ripple markers layer on timeline */
-    .click-markers-layer {
+    /* CapCut-Style Video Clips Track Layer */
+    .cut-gaps-overlay-layer {
       position: absolute;
-      top: 76px;
+      top: 20px;
       left: 0;
       right: 0;
       bottom: 0;
-      border-top: 1px solid rgba(255, 255, 255, 0.045);
-      background: rgba(0, 0, 0, 0.18);
       pointer-events: none;
-      z-index: 5;
+      z-index: 4;
     }
 
-    .click-markers-layer::before {
-      content: 'CLICKS';
+    .cut-gap-mask {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(239, 68, 68, 0.13),
+        rgba(239, 68, 68, 0.13) 5px,
+        rgba(9, 11, 16, 0.62) 5px,
+        rgba(9, 11, 16, 0.62) 10px
+      );
+      border-left: 1px dashed rgba(248, 113, 113, 0.55);
+      border-right: 1px dashed rgba(248, 113, 113, 0.55);
+      pointer-events: none;
+    }
+
+    .video-clips-layer {
+      position: absolute;
+      top: 72px;
+      left: 0;
+      right: 0;
+      bottom: 24px;
+      border-top: 1px solid rgba(255, 255, 255, 0.055);
+      background: rgba(16, 185, 129, 0.02);
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    .video-clips-layer::before {
+      content: 'VIDEO CLIPS';
       position: absolute;
       left: 26px;
       top: 50%;
@@ -1405,9 +1431,398 @@
       font-size: 7.5px;
       font-weight: 700;
       letter-spacing: 0.9px;
-      color: rgba(255, 255, 255, 0.18);
+      color: rgba(52, 211, 153, 0.25);
       pointer-events: none;
       user-select: none;
+    }
+
+    .video-clip-pill {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      background: linear-gradient(180deg, rgba(13, 148, 136, 0.36) 0%, rgba(15, 118, 110, 0.28) 100%);
+      border: 1px solid rgba(45, 212, 191, 0.55);
+      border-radius: 6px;
+      pointer-events: auto;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 0 8px;
+      overflow: visible;
+      box-sizing: border-box;
+      transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+      user-select: none;
+    }
+
+    .video-clip-pill:hover {
+      background: linear-gradient(180deg, rgba(20, 184, 166, 0.48) 0%, rgba(13, 148, 136, 0.36) 100%);
+      border-color: rgba(94, 234, 212, 0.85);
+      z-index: 8;
+    }
+
+    .video-clip-pill.selected {
+      background: linear-gradient(180deg, rgba(20, 184, 166, 0.58) 0%, rgba(15, 118, 110, 0.44) 100%);
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.55), 0 3px 12px rgba(0, 0, 0, 0.45);
+      z-index: 9;
+    }
+
+    .video-clip-pill.is-deleted {
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(239, 68, 68, 0.22),
+        rgba(239, 68, 68, 0.22) 5px,
+        rgba(15, 17, 23, 0.72) 5px,
+        rgba(15, 17, 23, 0.72) 10px
+      );
+      border: 1px dashed rgba(248, 113, 113, 0.65);
+      color: #fca5a5;
+      cursor: default;
+    }
+
+    .video-clip-pill.is-deleted:hover {
+      border-color: #f87171;
+      z-index: 8;
+    }
+
+    .clip-pill-label {
+      font-size: 9.5px;
+      font-weight: 650;
+      font-family: var(--font-mono);
+      color: #ccfbf1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+
+    .video-clip-pill.is-deleted .clip-pill-label {
+      color: #fca5a5;
+      text-decoration: line-through;
+    }
+
+    .clip-action-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: none;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.12s ease, background 0.12s ease, opacity 0.12s ease;
+    }
+
+    .clip-delete-btn {
+      background: rgba(239, 68, 68, 0.28);
+      color: #fecaca;
+      opacity: 0;
+    }
+
+    .video-clip-pill:hover .clip-delete-btn,
+    .video-clip-pill.selected .clip-delete-btn {
+      opacity: 1;
+    }
+
+    .clip-delete-btn:hover {
+      background: #ef4444;
+      color: #ffffff;
+      transform: scale(1.08);
+    }
+
+    .clip-restore-btn {
+      background: rgba(16, 185, 129, 0.32);
+      color: #a7f3d0;
+    }
+
+    .clip-restore-btn:hover {
+      background: #10b981;
+      color: #ffffff;
+      transform: scale(1.1);
+    }
+
+    .clip-seam-handle {
+      position: absolute;
+      top: -2px;
+      bottom: -2px;
+      right: -5px;
+      width: 9px;
+      cursor: ew-resize;
+      z-index: 26;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .clip-seam-handle::after {
+      content: '';
+      width: 2px;
+      height: 100%;
+      background: rgba(255, 255, 255, 0.72);
+      border-radius: 1px;
+      box-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
+      transition: background 0.12s ease, width 0.12s ease;
+    }
+
+    .clip-seam-handle:hover::after {
+      width: 3px;
+      background: #34d399;
+    }
+
+    /* CapCut-style compact icon-only timeline tool group & Studio Hover Popups */
+    .simple-timeline .timeline-header,
+    .simple-timeline .timeline-header-left {
+      overflow: visible;
+    }
+
+    .clip-tools-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 9px;
+      overflow: visible;
+    }
+
+    .timeline-tools-divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.1);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+
+    .tool-tip-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      overflow: visible;
+    }
+
+    .clip-tool-btn,
+    .timeline-icon-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      width: 30px;
+      height: 28px;
+      padding: 0;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+      flex-shrink: 0;
+    }
+
+    .timeline-icon-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: var(--border);
+      color: var(--text-primary);
+      width: 32px;
+      height: 30px;
+      border-radius: 8px;
+    }
+
+    .timeline-icon-btn.has-chevron {
+      width: auto;
+      padding: 0 7px 0 8px;
+      gap: 3px;
+    }
+
+    .clip-tool-btn:hover:not(:disabled),
+    .timeline-icon-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+
+    .clip-tool-btn.clip-split-primary {
+      color: #5eead4;
+      background: rgba(20, 184, 166, 0.14);
+      border-color: rgba(45, 212, 191, 0.32);
+    }
+
+    .clip-tool-btn.clip-split-primary:hover {
+      background: rgba(20, 184, 166, 0.28);
+      border-color: rgba(94, 234, 212, 0.72);
+      color: #ffffff;
+    }
+
+    .clip-tool-btn.clip-trash-btn.has-selection {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+
+    .clip-tool-btn.clip-trash-btn.has-selection:hover {
+      background: rgba(239, 68, 68, 0.32);
+      border-color: rgba(248, 113, 113, 0.75);
+      color: #ffffff;
+    }
+
+    .clip-tool-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .timeline-icon-btn.tool-amber {
+      border-color: rgba(245, 158, 11, 0.4);
+      background: rgba(245, 158, 11, 0.11);
+      color: #fbbf24;
+    }
+
+    .timeline-icon-btn.tool-amber:hover {
+      border-color: rgba(251, 191, 36, 0.75);
+      background: rgba(245, 158, 11, 0.22);
+      color: #fde68a;
+    }
+
+    .timeline-icon-btn.tool-cyan {
+      border-color: rgba(6, 182, 212, 0.4);
+      background: rgba(6, 182, 212, 0.11);
+      color: #22d3ee;
+    }
+
+    .timeline-icon-btn.tool-cyan:hover {
+      border-color: rgba(34, 211, 238, 0.75);
+      background: rgba(6, 182, 212, 0.22);
+      color: #a5f3fc;
+    }
+
+    .timeline-icon-btn.tool-emerald:hover {
+      border-color: rgba(16, 185, 129, 0.55);
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+    }
+
+    /* Custom Glassmorphism Studio Hover Tooltip Popup */
+    .studio-tool-tip {
+      position: absolute;
+      bottom: calc(100% + 10px);
+      left: 50%;
+      transform: translateX(-50%) translateY(4px) scale(0.96);
+      width: max-content;
+      max-width: 230px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: rgba(11, 14, 22, 0.96);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow:
+        0 14px 32px -4px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.16s ease;
+      z-index: 1100;
+      text-align: left;
+      white-space: normal;
+    }
+
+    .studio-tool-tip::after {
+      content: '';
+      position: absolute;
+      top: 100%;
+      left: 50%;
+      transform: translateX(-50%);
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 6px solid rgba(11, 14, 22, 0.96);
+      filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.14));
+    }
+
+    .studio-tool-tip.tip-align-left {
+      left: 0;
+      transform: translateX(0) translateY(4px) scale(0.96);
+    }
+
+    .studio-tool-tip.tip-align-left::after {
+      left: 14px;
+      transform: none;
+    }
+
+    .tool-tip-wrap:hover > .studio-tool-tip,
+    .tool-tip-wrap:focus-within > .studio-tool-tip,
+    .clip-tool-btn:hover > .studio-tool-tip,
+    .clip-tool-btn:focus-visible > .studio-tool-tip,
+    .timeline-icon-btn:hover > .studio-tool-tip,
+    .timeline-icon-btn:focus-visible > .studio-tool-tip {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    .tool-tip-wrap:hover > .studio-tool-tip.tip-align-left,
+    .tool-tip-wrap:focus-within > .studio-tool-tip.tip-align-left,
+    .clip-tool-btn:hover > .studio-tool-tip.tip-align-left,
+    .clip-tool-btn:focus-visible > .studio-tool-tip.tip-align-left {
+      transform: translateX(0) translateY(0) scale(1);
+    }
+
+    .studio-tip-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 3px;
+    }
+
+    .studio-tip-title {
+      font-size: 11.5px;
+      font-weight: 650;
+      color: #ffffff;
+      letter-spacing: -0.01em;
+    }
+
+    .studio-tip-kbd {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 650;
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 1px 5px;
+      border-radius: 4px;
+      line-height: 1.3;
+      flex-shrink: 0;
+    }
+
+    .studio-tip-desc {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      line-height: 1.35;
+    }
+
+    /* Click Ripple markers layer on timeline */
+    .click-markers-layer {
+      position: absolute;
+      bottom: 24px;
+      left: 0;
+      right: 0;
+      height: 10px;
+      background: transparent;
+      pointer-events: none;
+      z-index: 7;
+    }
+
+    .click-markers-layer::before {
+      display: none;
     }
 
     .timeline-click-marker {
@@ -1794,7 +2209,7 @@
     .timeline-container-inner {
       position: relative;
       flex: 1;
-      min-height: 80px;
+      min-height: 118px;
       background: #080a10;
       border: 1px solid rgba(255, 255, 255, 0.09);
       border-radius: 11px;
@@ -2507,8 +2922,6 @@
       transform: translateX(18px);
       background-color: white;
     }
-      background-color: white;
-    }
 
     /* Modal Styles */
     .modal {
@@ -2518,6 +2931,7 @@
       display: flex !important;
       align-items: center;
       justify-content: center;
+      padding: 16px;
     }
 
     .modal.hidden {
@@ -2541,6 +2955,10 @@
       box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
       width: 100%;
       max-width: 430px;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
       animation: modalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       z-index: 2;
     }
@@ -2597,6 +3015,7 @@
 
     .modal-body {
       padding: 22px;
+      overflow-y: auto;
     }
 
     .export-option {
@@ -4376,21 +4795,102 @@
       <div class="timeline-resizer-handle" id="timelineResizer" title="Drag to resize Timeline height (Double-click to reset)"></div>
 
       <div class="timeline-header">
-        <!-- Left: Studio Editing Operations -->
+        <!-- Left: Studio Editing Operations (Icon-Only + Custom Studio Hover Popups) -->
         <div class="timeline-header-left">
-          <button id="splitBtn" class="action-pill-btn" title="Split / Cut zoom segment at playhead (S, C, or X)" style="border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); color: #fbbf24; gap: 5px;">
+          <!-- CapCut-Style Video Clip Split & Delete Tools -->
+          <div class="clip-tools-group" role="group" aria-label="Video clip cut tools">
+            <button id="splitVideoBtn" class="clip-tool-btn clip-split-primary" type="button" aria-label="Split video clip at playhead">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 4h3v16H5"/>
+                <path d="M19 4h-3v16h3"/>
+                <line x1="12" y1="3" x2="12" y2="21" stroke-dasharray="2.5 2.5"/>
+              </svg>
+              <span class="studio-tool-tip tip-align-left" role="tooltip">
+                <span class="studio-tip-head">
+                  <span class="studio-tip-title">Split Video Clip</span>
+                  <span class="studio-tip-kbd">C</span>
+                </span>
+                <span class="studio-tip-desc">Cut video at playhead into separate clips (unlimited cuts).</span>
+              </span>
+            </button>
+
+            <button id="deleteLeftBtn" class="clip-tool-btn" type="button" aria-label="Delete left of playhead">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 5h4v14H4" opacity="0.4"/>
+                <line x1="11" y1="3" x2="11" y2="21"/>
+                <path d="M15 7h5v10h-5"/>
+              </svg>
+              <span class="studio-tool-tip" role="tooltip">
+                <span class="studio-tip-head">
+                  <span class="studio-tip-title">Delete Left</span>
+                  <span class="studio-tip-kbd">Q</span>
+                </span>
+                <span class="studio-tip-desc">Cut &amp; remove everything left of playhead in this clip.</span>
+              </span>
+            </button>
+
+            <button id="deleteRightBtn" class="clip-tool-btn" type="button" aria-label="Delete right of playhead">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 7h5v10H4"/>
+                <line x1="13" y1="3" x2="13" y2="21"/>
+                <path d="M16 5h4v14h-4" opacity="0.4"/>
+              </svg>
+              <span class="studio-tool-tip" role="tooltip">
+                <span class="studio-tip-head">
+                  <span class="studio-tip-title">Delete Right</span>
+                  <span class="studio-tip-kbd">W</span>
+                </span>
+                <span class="studio-tip-desc">Cut &amp; remove everything right of playhead in this clip.</span>
+              </span>
+            </button>
+
+            <span class="tool-tip-wrap">
+              <button id="deleteSelectedBtn" class="clip-tool-btn clip-trash-btn" type="button" disabled aria-label="Delete selected item">
+                <svg width="14.5" height="14.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6"/>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                  <path d="M10 11v6"/>
+                  <path d="M14 11v6"/>
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                </svg>
+              </button>
+              <span class="studio-tool-tip" role="tooltip">
+                <span class="studio-tip-head">
+                  <span class="studio-tip-title" id="deleteSelectedTipTitle">Delete Selected</span>
+                  <span class="studio-tip-kbd">Del</span>
+                </span>
+                <span class="studio-tip-desc" id="deleteSelectedTipDesc">Select any video clip, zoom, or blur to delete it.</span>
+              </span>
+            </span>
+          </div>
+
+          <span class="timeline-tools-divider" aria-hidden="true"></span>
+
+          <button id="splitBtn" class="timeline-icon-btn tool-amber" type="button" aria-label="Split zoom segment">
             <svg class="studio-icon studio-icon-sm"><use href="#icon-scissors"></use></svg>
-            <span>Split (S)</span>
+            <span class="studio-tool-tip" role="tooltip">
+              <span class="studio-tip-head">
+                <span class="studio-tip-title">Split Zoom Segment</span>
+                <span class="studio-tip-kbd">S</span>
+              </span>
+              <span class="studio-tip-desc">Split the blue auto-zoom pill at the playhead.</span>
+            </span>
           </button>
 
           <div class="timeline-add-zoom-wrapper" style="position: relative; display: inline-flex;">
-            <button id="addZoomBtn" class="action-pill-btn" title="Add zoom segment at current time (Z)">
+            <button id="addZoomBtn" class="timeline-icon-btn tool-emerald has-chevron" type="button" aria-label="Add zoom segment">
               <svg class="studio-icon studio-icon-sm"><use href="#icon-zoom-in"></use></svg>
-              <span>Zoom</span>
-              <svg class="studio-icon studio-icon-sm" style="width: 10px; height: 10px; opacity: 0.85;"><use href="#icon-chevron-down"></use></svg>
+              <svg class="studio-icon studio-icon-sm" style="width: 9px; height: 9px; opacity: 0.8;"><use href="#icon-chevron-down"></use></svg>
+              <span class="studio-tool-tip" role="tooltip">
+                <span class="studio-tip-head">
+                  <span class="studio-tip-title">Add Zoom</span>
+                  <span class="studio-tip-kbd">Z</span>
+                </span>
+                <span class="studio-tip-desc">Insert Follow Cursor or Fixed Spot zoom at playhead.</span>
+              </span>
             </button>
             <!-- Timeline Zoom Dropdown -->
-            <div id="timelineZoomMenu" class="zoom-mode-menu" style="display: none; position: absolute; left: 0; bottom: calc(100% + 6px); width: 260px; background: #181824; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,0.7); z-index: 1000; backdrop-filter: blur(16px);">
+            <div id="timelineZoomMenu" class="zoom-mode-menu" style="display: none; position: absolute; left: 0; bottom: calc(100% + 6px); width: 260px; background: #181824; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,0.7); z-index: 1200; backdrop-filter: blur(16px);">
               <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); margin-bottom: 6px; padding: 2px 4px;">Choose Dual Zoom Mode</div>
               <button type="button" class="zoom-mode-option-btn" data-mode="follow" style="width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 8px; border-radius: 8px; border: 1px solid rgba(99, 102, 241, 0.25); background: rgba(99, 102, 241, 0.08); color: var(--text-primary); text-align: left; cursor: pointer; margin-bottom: 6px; transition: all 0.15s ease;">
                 <span style="width: 24px; height: 24px; border-radius: 6px; background: rgba(99, 102, 241, 0.2); display: flex; align-items: center; justify-content: center; flex-shrink: 0;"><svg class="studio-icon" style="color: #a5b4fc;"><use href="#icon-target"></use></svg></span>
@@ -4409,18 +4909,36 @@
             </div>
           </div>
 
-          <button id="addBlurBtn" class="action-pill-btn" title="Add manual blur box on video (B)" style="border-color: rgba(6, 182, 212, 0.45); background: rgba(6, 182, 212, 0.12); color: #22d3ee; gap: 5px;">
+          <button id="addBlurBtn" class="timeline-icon-btn tool-cyan" type="button" aria-label="Add manual blur box">
             <svg class="studio-icon studio-icon-sm"><use href="#icon-mask"></use></svg>
-            <span>Blur (B)</span>
+            <span class="studio-tool-tip" role="tooltip">
+              <span class="studio-tip-head">
+                <span class="studio-tip-title">Manual Privacy Blur</span>
+                <span class="studio-tip-kbd">B</span>
+              </span>
+              <span class="studio-tip-desc">Add a draggable blur box to hide sensitive info.</span>
+            </span>
           </button>
 
-          <button id="resetTimelineBtn" class="reset-btn" title="Reset trim">
+          <button id="resetTimelineBtn" class="timeline-icon-btn" type="button" aria-label="Reset trim and clips">
             <svg class="studio-icon studio-icon-sm"><use href="#icon-reset"></use></svg>
-            <span>Reset Trim</span>
+            <span class="studio-tool-tip" role="tooltip">
+              <span class="studio-tip-head">
+                <span class="studio-tip-title">Reset Trim &amp; Cuts</span>
+              </span>
+              <span class="studio-tip-desc">Restore full video length &amp; undo all deleted clips.</span>
+            </span>
           </button>
 
-          <button id="shortcutsBtn" class="icon-tool-btn" title="Keyboard Shortcuts (?)">
+          <button id="shortcutsBtn" class="timeline-icon-btn" type="button" aria-label="Keyboard shortcuts">
             <svg class="studio-icon studio-icon-sm"><use href="#icon-help"></use></svg>
+            <span class="studio-tool-tip" role="tooltip">
+              <span class="studio-tip-head">
+                <span class="studio-tip-title">Keyboard Shortcuts</span>
+                <span class="studio-tip-kbd">?</span>
+              </span>
+              <span class="studio-tip-desc">View all editor &amp; timeline shortcuts.</span>
+            </span>
           </button>
         </div>
 
@@ -4459,11 +4977,17 @@
           <div class="trimmed-area trimmed-left" id="trimmedLeft"></div>
           <div class="trimmed-area trimmed-right" id="trimmedRight"></div>
           
+          <!-- Deleted cut-gap dim overlays spanning timeline lanes -->
+          <div class="cut-gaps-overlay-layer" id="cutGapsOverlayLayer"></div>
+
           <!-- Zoom segments layer: rendered visually on the timeline track -->
           <div class="zoom-segments-layer" id="zoomSegmentsLayer"></div>
 
           <!-- Manual Blur segments layer: rendered visually on the timeline track -->
           <div class="blur-segments-layer" id="blurSegmentsLayer"></div>
+
+          <!-- CapCut-style Video Clips layer: split & delete middle clips -->
+          <div class="video-clips-layer" id="videoClipsLayer"></div>
 
           <!-- Click ripple markers layer: rendered on the timeline -->
           <div class="click-markers-layer" id="clickMarkersLayer"></div>
@@ -4582,11 +5106,13 @@
           <div class="shortcut-item"><span>Rewind / Stop / Fast-forward</span><kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd></div>
           <div class="shortcut-item"><span>Set Trim Start (In point)</span><kbd>I</kbd></div>
           <div class="shortcut-item"><span>Set Trim End (Out point)</span><kbd>O</kbd></div>
-          <div class="shortcut-item"><span>Split / Cut at playhead</span><kbd>S</kbd> <kbd>C</kbd> <kbd>X</kbd></div>
+          <div class="shortcut-item"><span>Split video clip at playhead</span><kbd>C</kbd> / <kbd>X</kbd></div>
+          <div class="shortcut-item"><span>Delete Left / Right of playhead</span><kbd>Q</kbd> / <kbd>W</kbd></div>
+          <div class="shortcut-item"><span>Split Zoom segment at playhead</span><kbd>S</kbd></div>
           <div class="shortcut-item"><span>Add Follow Zoom</span><kbd>Z</kbd></div>
           <div class="shortcut-item"><span>Add Fixed Spot Zoom</span><kbd>Shift + Z</kbd></div>
           <div class="shortcut-item"><span>Add Manual Blur Box</span><kbd>B</kbd></div>
-          <div class="shortcut-item"><span>Delete selected zoom / blur</span><kbd>Delete</kbd> / <kbd>Backspace</kbd></div>
+          <div class="shortcut-item"><span>Delete selected clip / zoom / blur</span><kbd>Delete</kbd> / <kbd>Backspace</kbd></div>
           <div class="shortcut-item"><span>Jump to Trim Start / End</span><kbd>Home</kbd> / <kbd>End</kbd></div>
           <div class="shortcut-item"><span>Mute / Unmute preview audio</span><kbd>M</kbd></div>
           <div class="shortcut-item"><span>Show keyboard shortcuts</span><kbd>?</kbd></div>

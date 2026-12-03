@@ -85,6 +85,13 @@ async function retrieveVideoFromIndexedDB(videoId) {
 let cursorData = [];
 let zoomSegments = [];
 let blurRegions = [];
+let videoClips = []; // CapCut-style non-destructive clips: [{ id, startTime, endTime, deleted }] in ms
+let _nextClipId = 1;
+let selectedClipId = null;
+let _cachedKeptSegments = null;
+let _cachedKeptSegmentsDur = -1;
+let _pendingCutSkipTarget = null;
+let _pendingCutSkipAt = 0;
 let videoWidth = 1920;
 let videoHeight = 1080;
 let videoDuration = 0; // Canonical duration in seconds (immune to WebM Infinity bug)
@@ -135,6 +142,8 @@ window.__getEditorState = () => ({
   cursorData,
   zoomSegments,
   blurRegions,
+  videoClips,
+  selectedClipId,
   videoWidth,
   videoHeight,
   videoLoaded,
@@ -159,6 +168,11 @@ window.__setEditorState = (patch) => {
   }
   if (patch.zoomSegments !== undefined) zoomSegments = patch.zoomSegments;
   if (patch.blurRegions !== undefined) blurRegions = patch.blurRegions;
+  if (patch.videoClips !== undefined) {
+    videoClips = patch.videoClips;
+    if (typeof invalidateKeptSegmentsCache === 'function') invalidateKeptSegmentsCache();
+  }
+  if (patch.selectedClipId !== undefined) selectedClipId = patch.selectedClipId;
   if (patch.videoLoaded !== undefined) videoLoaded = patch.videoLoaded;
   if (patch.selectedZoomIndex !== undefined) selectedZoomIndex = patch.selectedZoomIndex;
   if (patch.selectedBlurIndex !== undefined) selectedBlurIndex = patch.selectedBlurIndex;
@@ -1643,6 +1657,7 @@ function selectBlur(index, options = {}) {
     deselectAllBlurs();
     return;
   }
+  deselectAllClips();
   selectedBlurIndex = index;
   const reg = blurRegions[index];
 
@@ -1650,6 +1665,7 @@ function selectBlur(index, options = {}) {
   document.querySelectorAll('.blur-segment-pill').forEach((el, i) => {
     el.classList.toggle('selected', i === index);
   });
+  updateClipToolbarState();
 
   // Populate Selected Blur Inspector
   const inspector = document.getElementById('selectedBlurInspector');
@@ -1723,6 +1739,7 @@ function deselectAllBlurs() {
   const inspector = document.getElementById('selectedBlurInspector');
   if (inspector) inspector.style.display = 'none';
   updateBlurList();
+  updateClipToolbarState();
   requestPreviewRedraw();
 }
 
@@ -1875,6 +1892,483 @@ function updateBlurUI() {
   if (selectedBlurIndex >= 0 && selectedBlurIndex < blurRegions.length) {
     selectBlur(selectedBlurIndex, { seek: false });
   }
+  updateClipToolbarState();
+}
+
+// ========== CAPCUT-STYLE VIDEO CLIPS ENGINE (NON-DESTRUCTIVE SPLIT & DELETE) ==========
+function invalidateKeptSegmentsCache() {
+  _cachedKeptSegments = null;
+  _cachedKeptSegmentsDur = -1;
+}
+
+function initVideoClips(durSec) {
+  const dur = (Number.isFinite(durSec) && durSec > 0) ? durSec : getVideoDuration();
+  if (!Number.isFinite(dur) || dur <= 0) {
+    videoClips = [];
+    selectedClipId = null;
+    invalidateKeptSegmentsCache();
+    renderVideoClips();
+    updateClipToolbarState();
+    return;
+  }
+  videoClips = [{
+    id: _nextClipId++,
+    startTime: 0,
+    endTime: Math.round(dur * 1000),
+    deleted: false
+  }];
+  selectedClipId = null;
+  invalidateKeptSegmentsCache();
+  renderVideoClips();
+  updateClipToolbarState();
+}
+
+function ensureVideoClipsInitialized(durSec) {
+  const dur = (Number.isFinite(durSec) && durSec > 0) ? durSec : getVideoDuration();
+  if ((!Array.isArray(videoClips) || videoClips.length === 0) && Number.isFinite(dur) && dur > 0) {
+    videoClips = [{
+      id: _nextClipId++,
+      startTime: 0,
+      endTime: Math.round(dur * 1000),
+      deleted: false
+    }];
+    invalidateKeptSegmentsCache();
+  }
+}
+
+function getKeptSegments(durSec) {
+  const dur = (Number.isFinite(durSec) && durSec > 0) ? durSec : getVideoDuration();
+  if (!Number.isFinite(dur) || dur <= 0) return [];
+
+  if (_cachedKeptSegments && Math.abs(_cachedKeptSegmentsDur - dur) < 0.001) {
+    return _cachedKeptSegments;
+  }
+
+  const trimStartSec = Math.max(0, Math.min(dur, (trimHandles?.start ?? 0) * dur));
+  const trimEndSec = Math.max(trimStartSec, Math.min(dur, (trimHandles?.end ?? 1) * dur));
+
+  let rawSegments = [];
+  if (!Array.isArray(videoClips) || videoClips.length === 0) {
+    if (trimEndSec - trimStartSec > 0.01) {
+      rawSegments.push({ start: trimStartSec, end: trimEndSec });
+    }
+  } else {
+    for (let i = 0; i < videoClips.length; i++) {
+      const clip = videoClips[i];
+      if (!clip || clip.deleted) continue;
+      const segStart = Math.max(trimStartSec, clip.startTime / 1000);
+      const segEnd = Math.min(trimEndSec, clip.endTime / 1000);
+      if (segEnd - segStart > 0.01) {
+        rawSegments.push({ start: segStart, end: segEnd });
+      }
+    }
+  }
+
+  // Sort and merge contiguous non-deleted clips (untouched split seams stay 1 continuous stream!)
+  rawSegments.sort((a, b) => a.start - b.start);
+  const merged = [];
+  for (let i = 0; i < rawSegments.length; i++) {
+    const cur = rawSegments[i];
+    if (merged.length > 0 && cur.start - merged[merged.length - 1].end <= 0.015) {
+      merged[merged.length - 1].end = Math.max(merged[merged.length - 1].end, cur.end);
+    } else {
+      merged.push({ start: cur.start, end: cur.end });
+    }
+  }
+
+  _cachedKeptSegments = merged;
+  _cachedKeptSegmentsDur = dur;
+  return merged;
+}
+
+function getEffectiveDuration(durSec) {
+  const segs = getKeptSegments(durSec);
+  let total = 0;
+  for (let i = 0; i < segs.length; i++) {
+    total += Math.max(0, segs[i].end - segs[i].start);
+  }
+  return total;
+}
+
+function getDeletedClipCount() {
+  if (!Array.isArray(videoClips)) return 0;
+  let count = 0;
+  for (let i = 0; i < videoClips.length; i++) {
+    if (videoClips[i] && videoClips[i].deleted) count++;
+  }
+  return count;
+}
+
+function computeKeptDurationForClips(candidateClips, durSec) {
+  const trimStartSec = Math.max(0, Math.min(durSec, (trimHandles?.start ?? 0) * durSec));
+  const trimEndSec = Math.max(trimStartSec, Math.min(durSec, (trimHandles?.end ?? 1) * durSec));
+  let total = 0;
+  for (let i = 0; i < candidateClips.length; i++) {
+    const c = candidateClips[i];
+    if (!c || c.deleted) continue;
+    const s = Math.max(trimStartSec, c.startTime / 1000);
+    const e = Math.min(trimEndSec, c.endTime / 1000);
+    if (e > s) total += (e - s);
+  }
+  return total;
+}
+
+function findNextKeptTime(timeSec, durSec) {
+  const segs = getKeptSegments(durSec);
+  if (segs.length === 0) return null;
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    if (timeSec < s.start - 0.01) {
+      return { action: 'jump', target: s.start };
+    }
+    if (timeSec >= s.start - 0.01 && timeSec < s.end - 0.02) {
+      return { action: 'keep', target: timeSec };
+    }
+  }
+  // Past the last kept segment
+  return { action: 'end', target: segs[0].start };
+}
+
+function updateClipToolbarState() {
+  const delBtn = document.getElementById('deleteSelectedBtn');
+  if (!delBtn) return;
+  const hasSelectedClip = selectedClipId !== null && videoClips.some(c => c.id === selectedClipId && !c.deleted);
+  const hasSelection = hasSelectedClip || selectedBlurIndex >= 0 || selectedZoomIndex >= 0;
+  delBtn.disabled = !hasSelection;
+  delBtn.classList.toggle('has-selection', hasSelection);
+  const tipTitle = document.getElementById('deleteSelectedTipTitle');
+  const tipDesc = document.getElementById('deleteSelectedTipDesc');
+  if (hasSelectedClip) {
+    if (tipTitle) tipTitle.textContent = 'Delete Video Clip';
+    if (tipDesc) tipDesc.textContent = 'Remove the selected clip from preview & export.';
+  } else if (selectedBlurIndex >= 0) {
+    if (tipTitle) tipTitle.textContent = 'Delete Blur Box';
+    if (tipDesc) tipDesc.textContent = 'Remove the selected manual privacy blur.';
+  } else if (selectedZoomIndex >= 0) {
+    if (tipTitle) tipTitle.textContent = 'Delete Zoom Segment';
+    if (tipDesc) tipDesc.textContent = 'Remove the selected zoom pill from timeline.';
+  } else {
+    if (tipTitle) tipTitle.textContent = 'Delete Selected';
+    if (tipDesc) tipDesc.textContent = 'Select any video clip, zoom, or blur to delete it.';
+  }
+}
+
+function deselectAllClips() {
+  if (selectedClipId === null) return;
+  selectedClipId = null;
+  document.querySelectorAll('.video-clip-pill.selected').forEach(el => el.classList.remove('selected'));
+  updateClipToolbarState();
+}
+
+function selectVideoClip(clipId) {
+  const clip = videoClips.find(c => c.id === clipId && !c.deleted);
+  if (!clip) {
+    deselectAllClips();
+    return;
+  }
+  deselectAllZooms();
+  deselectAllBlurs();
+  selectedClipId = clipId;
+  document.querySelectorAll('.video-clip-pill').forEach(el => {
+    el.classList.toggle('selected', Number(el.dataset.clipId) === clipId);
+  });
+  updateClipToolbarState();
+}
+
+function splitVideoClipAtPlayhead() {
+  if (!video || !videoLoaded) {
+    showToast('No video loaded to split');
+    return;
+  }
+  const dur = getVideoDuration();
+  if (dur <= 0) return;
+
+  ensureVideoClipsInitialized(dur);
+  const cutMs = Math.round(video.currentTime * 1000);
+  const idx = videoClips.findIndex(c => cutMs >= c.startTime + 150 && cutMs <= c.endTime - 150);
+
+  if (idx < 0) {
+    const insideDeleted = videoClips.some(c => c.deleted && cutMs >= c.startTime && cutMs <= c.endTime);
+    if (insideDeleted) {
+      showToast('Move playhead to an active clip to split');
+    } else {
+      showToast('Playhead too close to clip edge to split (<0.15s)');
+    }
+    return;
+  }
+
+  const target = videoClips[idx];
+  if (target.deleted) {
+    showToast('Cannot split inside a deleted clip — click ↺ to restore first');
+    return;
+  }
+
+  saveState();
+  const origEnd = target.endTime;
+  target.endTime = cutMs;
+  const rightClip = {
+    id: _nextClipId++,
+    startTime: cutMs,
+    endTime: origEnd,
+    deleted: false
+  };
+  videoClips.splice(idx + 1, 0, rightClip);
+
+  invalidateKeptSegmentsCache();
+  renderVideoClips();
+  selectVideoClip(rightClip.id);
+  updateTrimUI();
+  showToast(`Split clip at ${formatTimeShort(cutMs / 1000)} (C) — click any clip & press Delete to cut`);
+}
+
+function deleteVideoClipById(clipId) {
+  const dur = getVideoDuration();
+  if (!videoLoaded || dur <= 0) return;
+
+  const clip = videoClips.find(c => c.id === clipId);
+  if (!clip || clip.deleted) return;
+
+  const candidate = videoClips.map(c => c.id === clipId ? { ...c, deleted: true } : c);
+  if (computeKeptDurationForClips(candidate, dur) < 0.25) {
+    showToast('Cannot delete the last remaining video clip (min 0.25s required)');
+    return;
+  }
+
+  saveState();
+  clip.deleted = true;
+  if (selectedClipId === clipId) selectedClipId = null;
+  invalidateKeptSegmentsCache();
+
+  // If playhead is inside the newly deleted clip, jump to the next active segment cleanly
+  const nowSec = video ? video.currentTime : 0;
+  if (nowSec >= clip.startTime / 1000 && nowSec <= clip.endTime / 1000) {
+    const nav = findNextKeptTime(clip.endTime / 1000, dur);
+    if (nav && video) {
+      video.currentTime = nav.target;
+      syncCameraVideoWithMain();
+      _forceRedraw = true;
+      requestPreviewRedraw();
+    }
+  }
+
+  renderVideoClips();
+  updateTrimUI();
+  updateClipToolbarState();
+  const cutDur = ((clip.endTime - clip.startTime) / 1000).toFixed(1);
+  showToast(`Deleted ${cutDur}s clip — click ↺ or Ctrl+Z to restore`);
+}
+
+function deleteSelectedVideoClip() {
+  if (selectedClipId !== null) {
+    deleteVideoClipById(selectedClipId);
+    return true;
+  }
+  return false;
+}
+
+function restoreVideoClipById(clipId) {
+  const clip = videoClips.find(c => c.id === clipId);
+  if (!clip || !clip.deleted) return;
+
+  saveState();
+  clip.deleted = false;
+  invalidateKeptSegmentsCache();
+  renderVideoClips();
+  selectVideoClip(clip.id);
+  updateTrimUI();
+  showToast('Restored deleted video clip');
+}
+
+function trimClipLeftAtPlayhead() {
+  if (!video || !videoLoaded) return;
+  const dur = getVideoDuration();
+  if (dur <= 0) return;
+
+  ensureVideoClipsInitialized(dur);
+  const cutMs = Math.round(video.currentTime * 1000);
+  const idx = videoClips.findIndex(c => !c.deleted && cutMs >= c.startTime + 150 && cutMs <= c.endTime - 150);
+  if (idx < 0) {
+    showToast('Move playhead inside an active clip to Delete Left (Q)');
+    return;
+  }
+
+  const target = videoClips[idx];
+  const candidate = videoClips.slice();
+  candidate.splice(idx, 1,
+    { id: target.id, startTime: target.startTime, endTime: cutMs, deleted: true },
+    { id: -1, startTime: cutMs, endTime: target.endTime, deleted: false }
+  );
+  if (computeKeptDurationForClips(candidate, dur) < 0.25) {
+    showToast('Cannot delete — at least 0.25s of video must remain');
+    return;
+  }
+
+  saveState();
+  const origEnd = target.endTime;
+  target.endTime = cutMs;
+  target.deleted = true;
+  const rightClip = {
+    id: _nextClipId++,
+    startTime: cutMs,
+    endTime: origEnd,
+    deleted: false
+  };
+  videoClips.splice(idx + 1, 0, rightClip);
+
+  invalidateKeptSegmentsCache();
+  renderVideoClips();
+  selectVideoClip(rightClip.id);
+  updateTrimUI();
+  showToast(`Deleted left up to ${formatTimeShort(cutMs / 1000)} (Q)`);
+}
+
+function trimClipRightAtPlayhead() {
+  if (!video || !videoLoaded) return;
+  const dur = getVideoDuration();
+  if (dur <= 0) return;
+
+  ensureVideoClipsInitialized(dur);
+  const cutMs = Math.round(video.currentTime * 1000);
+  const idx = videoClips.findIndex(c => !c.deleted && cutMs >= c.startTime + 150 && cutMs <= c.endTime - 150);
+  if (idx < 0) {
+    showToast('Move playhead inside an active clip to Delete Right (W)');
+    return;
+  }
+
+  const target = videoClips[idx];
+  const candidate = videoClips.slice();
+  candidate.splice(idx, 1,
+    { id: target.id, startTime: target.startTime, endTime: cutMs, deleted: false },
+    { id: -1, startTime: cutMs, endTime: target.endTime, deleted: true }
+  );
+  if (computeKeptDurationForClips(candidate, dur) < 0.25) {
+    showToast('Cannot delete — at least 0.25s of video must remain');
+    return;
+  }
+
+  saveState();
+  const origEnd = target.endTime;
+  target.endTime = cutMs;
+  const rightClip = {
+    id: _nextClipId++,
+    startTime: cutMs,
+    endTime: origEnd,
+    deleted: true
+  };
+  videoClips.splice(idx + 1, 0, rightClip);
+
+  invalidateKeptSegmentsCache();
+  renderVideoClips();
+  selectVideoClip(target.id);
+  updateTrimUI();
+  showToast(`Deleted right from ${formatTimeShort(cutMs / 1000)} (W)`);
+}
+
+function renderVideoClips() {
+  const layer = document.getElementById('videoClipsLayer');
+  const overlayLayer = document.getElementById('cutGapsOverlayLayer');
+  if (!layer) return;
+
+  layer.innerHTML = '';
+  if (overlayLayer) overlayLayer.innerHTML = '';
+
+  const dur = getVideoDuration();
+  if (!dur || dur <= 0 || !Array.isArray(videoClips) || videoClips.length === 0) return;
+
+  const durMs = dur * 1000;
+  let activeOrder = 0;
+
+  videoClips.forEach((clip, idx) => {
+    const leftPct = Math.max(0, Math.min(100, (clip.startTime / durMs) * 100));
+    const widthPct = Math.max(0.4, Math.min(100 - leftPct, ((clip.endTime - clip.startTime) / durMs) * 100));
+    const clipSec = Math.max(0, (clip.endTime - clip.startTime) / 1000);
+
+    const pill = document.createElement('div');
+    pill.dataset.clipId = String(clip.id);
+    pill.style.left = leftPct + '%';
+    pill.style.width = widthPct + '%';
+
+    if (clip.deleted) {
+      pill.className = 'video-clip-pill is-deleted';
+      pill.title = `Deleted section (${clipSec.toFixed(1)}s) — Click ↺ to restore`;
+
+      const restoreBtn = document.createElement('button');
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'clip-action-btn clip-restore-btn';
+      restoreBtn.title = 'Restore deleted clip';
+      restoreBtn.innerHTML = '↺';
+      restoreBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+      restoreBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        restoreVideoClipById(clip.id);
+      });
+      pill.appendChild(restoreBtn);
+
+      if (widthPct >= 6) {
+        const lbl = document.createElement('span');
+        lbl.className = 'clip-pill-label';
+        lbl.textContent = `-${clipSec.toFixed(1)}s`;
+        pill.appendChild(lbl);
+      }
+
+      // Full-height subtle cut-gap mask across zoom/blur/audio lanes
+      if (overlayLayer) {
+        const mask = document.createElement('div');
+        mask.className = 'cut-gap-mask';
+        mask.style.left = leftPct + '%';
+        mask.style.width = widthPct + '%';
+        overlayLayer.appendChild(mask);
+      }
+    } else {
+      activeOrder++;
+      const isSelected = clip.id === selectedClipId;
+      pill.className = `video-clip-pill${isSelected ? ' selected' : ''}`;
+      pill.title = `Clip ${activeOrder} (${formatTimeShort(clip.startTime / 1000)} – ${formatTimeShort(clip.endTime / 1000)}) • Click to select, press Delete to remove`;
+
+      const lbl = document.createElement('span');
+      lbl.className = 'clip-pill-label';
+      lbl.textContent = widthPct >= 10
+        ? `Clip ${activeOrder} · ${clipSec.toFixed(1)}s`
+        : (widthPct >= 4.5 ? `${clipSec.toFixed(1)}s` : '');
+      pill.appendChild(lbl);
+
+      // Quick one-click delete icon when multiple clips exist
+      if (videoClips.length > 1) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'clip-action-btn clip-delete-btn';
+        delBtn.title = 'Delete this clip';
+        delBtn.innerHTML = '&times;';
+        delBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteVideoClipById(clip.id);
+        });
+        pill.appendChild(delBtn);
+      }
+
+      pill.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.clip-seam-handle') || e.target.closest('.clip-action-btn')) return;
+        // Select the clip while still allowing timeline scrubbing to seek playhead cleanly
+        selectVideoClip(clip.id);
+      });
+    }
+
+    // Draggable seam handle between clip[idx] and clip[idx + 1] for fine-tuning split boundary
+    if (idx < videoClips.length - 1) {
+      const seam = document.createElement('div');
+      seam.className = 'clip-seam-handle';
+      seam.title = 'Drag to adjust cut boundary';
+      seam.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        startDrag(e, 'clip-seam', idx);
+      });
+      pill.appendChild(seam);
+    }
+
+    layer.appendChild(pill);
+  });
 }
 
 function toggleMute() {
@@ -1926,9 +2420,19 @@ function setupEventListeners() {
 
 
   // Shortcuts modal buttons
-  document.getElementById('shortcutsBtn')?.addEventListener('click', () => toggleShortcutsModal(true));
-  document.getElementById('closeShortcutsModal')?.addEventListener('click', () => toggleShortcutsModal(false));
-  document.getElementById('shortcutsBackdrop')?.addEventListener('click', () => toggleShortcutsModal(false));
+  document.getElementById('shortcutsBtn')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleShortcutsModal(true);
+  });
+  document.getElementById('closeShortcutsModal')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleShortcutsModal(false);
+  });
+  document.getElementById('shortcutsBackdrop')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleShortcutsModal(false);
+  });
 
   // New recording button
   document.getElementById('newRecordingBtn')?.addEventListener('click', startNewRecording);
@@ -2029,6 +2533,30 @@ function setupEventListeners() {
 
   // Toolbar buttons
   document.getElementById('resetTimelineBtn').addEventListener('click', resetTimeline);
+  document.getElementById('splitVideoBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    splitVideoClipAtPlayhead();
+  });
+  document.getElementById('deleteLeftBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    trimClipLeftAtPlayhead();
+  });
+  document.getElementById('deleteRightBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    trimClipRightAtPlayhead();
+  });
+  document.getElementById('deleteSelectedBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (selectedClipId !== null) {
+      deleteSelectedVideoClip();
+    } else if (selectedBlurIndex >= 0) {
+      deleteSelectedBlur();
+    } else if (selectedZoomIndex >= 0) {
+      deleteSelectedZoom();
+    } else {
+      showToast('Select a video clip, zoom, or blur to delete');
+    }
+  });
 
   // Background options (only gradients now)
   document.querySelectorAll('.bg-option').forEach(opt => {
@@ -3534,15 +4062,25 @@ function setupEventListeners() {
   video.addEventListener('timeupdate', function () {
     updateTimeline();
 
-    // Check if we've reached the end of the trimmed section
+    // Check if we've entered a deleted clip or reached the end of the kept segments
     const dur = getVideoDuration();
     if (isPlaying && dur > 0) {
-      const trimEndTime = trimHandles.end * dur;
-      if (video.currentTime >= trimEndTime) {
+      const nav = findNextKeptTime(video.currentTime, dur);
+      if (nav && nav.action === 'end') {
         video.pause();
-        video.currentTime = trimHandles.start * dur;
+        video.currentTime = nav.target;
         isPlaying = false;
+        _pendingCutSkipTarget = null;
         updatePlayButton();
+      } else if (nav && nav.action === 'jump') {
+        const nowPerf = performance.now();
+        if (_pendingCutSkipTarget === null || Math.abs(_pendingCutSkipTarget - nav.target) > 0.05 || (nowPerf - _pendingCutSkipAt) > 250) {
+          _pendingCutSkipTarget = nav.target;
+          _pendingCutSkipAt = nowPerf;
+          video.currentTime = nav.target;
+        }
+      } else {
+        _pendingCutSkipTarget = null;
       }
     }
     syncCameraVideoWithMain();
@@ -3660,10 +4198,21 @@ function setupEventListeners() {
         }
         break;
       case 'KeyS':
+        e.preventDefault();
+        splitAtPlayhead();
+        break;
       case 'KeyC':
       case 'KeyX':
         e.preventDefault();
-        splitAtPlayhead();
+        splitVideoClipAtPlayhead();
+        break;
+      case 'KeyQ':
+        e.preventDefault();
+        trimClipLeftAtPlayhead();
+        break;
+      case 'KeyW':
+        e.preventDefault();
+        trimClipRightAtPlayhead();
         break;
       case 'KeyB':
         e.preventDefault();
@@ -3712,9 +4261,14 @@ function setupEventListeners() {
         break;
       case 'Delete':
       case 'Backspace':
-        if (selectedBlurIndex >= 0) {
+        if (selectedClipId !== null) {
+          e.preventDefault();
+          deleteSelectedVideoClip();
+        } else if (selectedBlurIndex >= 0) {
+          e.preventDefault();
           deleteSelectedBlur();
         } else if (selectedZoomIndex >= 0) {
+          e.preventDefault();
           deleteSelectedZoom();
         }
         break;
@@ -3724,12 +4278,16 @@ function setupEventListeners() {
           toggleShortcutsModal();
         }
         break;
-      case 'Home':
-        video.currentTime = trimHandles.start * dur;
+      case 'Home': {
+        const segs = getKeptSegments(dur);
+        video.currentTime = segs.length > 0 ? segs[0].start : (trimHandles.start * dur);
         break;
-      case 'End':
-        video.currentTime = trimHandles.end * dur;
+      }
+      case 'End': {
+        const segs = getKeptSegments(dur);
+        video.currentTime = segs.length > 0 ? segs[segs.length - 1].end : (trimHandles.end * dur);
         break;
+      }
       case 'Escape':
         toggleShortcutsModal(false);
         closePostDownloadModal(false);
@@ -3737,6 +4295,7 @@ function setupEventListeners() {
         syncDrawBlurModeButtonUI();
         deselectAllBlurs();
         deselectAllZooms();
+        deselectAllClips();
         break;
     }
   });
@@ -3750,6 +4309,9 @@ function setupEventListeners() {
       e.target.closest('.blur-segment-pill') ||
       e.target.closest('.blur-segments-layer') ||
       e.target.closest('.blur-handle') ||
+      e.target.closest('.video-clip-pill') ||
+      e.target.closest('.video-clips-layer') ||
+      e.target.closest('.clip-seam-handle') ||
       e.target.closest('#selectedZoomInspector') ||
       e.target.closest('#selectedBlurInspector') ||
       e.target.closest('.sidebar') ||
@@ -3761,11 +4323,13 @@ function setupEventListeners() {
       e.target.closest('.modal') ||
       e.target.closest('.toolbar-btn') ||
       e.target.closest('.action-pill-btn') ||
+      e.target.closest('.icon-tool-btn') ||
       e.target.closest('.btn-preset-spot')) {
       return;
     }
     deselectAllBlurs();
     deselectAllZooms();
+    deselectAllClips();
   });
 }
 
@@ -3823,10 +4387,11 @@ function setupDragInteractions() {
   const clickTarget = timelineContainerInner || timelineTrack;
 
   clickTarget?.addEventListener('mousedown', (e) => {
-    // Don't start drag if clicking on trim handles, zoom pills, blur pills, click markers, or action buttons
+    // Don't start drag if clicking on trim handles, zoom pills, blur pills, click markers, seam handles, or action buttons
     if (e.target.closest('.trim-handle')) return;
     if (e.target.closest('.zoom-segment-pill') || e.target.closest('.zoom-segment')) return;
     if (e.target.closest('.blur-segment-pill')) return;
+    if (e.target.closest('.clip-seam-handle')) return;
     if (e.target.closest('.timeline-click-marker')) return;
     if (e.target.closest('button')) return;
     if (!videoLoaded) return;
@@ -3876,10 +4441,11 @@ function startDrag(e, type, segmentIndex = -1) {
   dragInitialPlayheadMs = (video && isFinite(video.currentTime)) ? (video.currentTime * 1000) : 0;
   _hasDraggedTimeline = false;
 
-  if (type === 'segment' || type === 'handle-left' || type === 'handle-right' || type === 'blur-segment' || type === 'blur-handle-left' || type === 'blur-handle-right' || type === 'trim-start' || type === 'trim-end') {
+  if (type === 'segment' || type === 'handle-left' || type === 'handle-right' || type === 'blur-segment' || type === 'blur-handle-left' || type === 'blur-handle-right' || type === 'trim-start' || type === 'trim-end' || type === 'clip-seam') {
     _preDragState = {
       zoomSegments: JSON.parse(JSON.stringify(zoomSegments)),
       blurRegions: JSON.parse(JSON.stringify(blurRegions)),
+      videoClips: JSON.parse(JSON.stringify(videoClips)),
       trimHandles: { ...trimHandles }
     };
   } else {
@@ -3892,6 +4458,8 @@ function startDrag(e, type, segmentIndex = -1) {
   } else if (type === 'trim-end') {
     dragStartValue = trimHandles.end;
     trimEndScissor?.classList.add('active');
+  } else if (type === 'clip-seam' && segmentIndex >= 0 && segmentIndex < videoClips.length - 1) {
+    dragStartValue = videoClips[segmentIndex].endTime;
   } else if (type === 'segment' && segmentIndex >= 0 && segmentIndex < zoomSegments.length) {
     dragStartValue = zoomSegments[segmentIndex].startTime;
   } else if (type === 'handle-left' && segmentIndex >= 0 && segmentIndex < zoomSegments.length) {
@@ -3933,6 +4501,7 @@ function handleDrag(e) {
   if (dragType === 'trim-start') {
     const newStart = Math.max(0, Math.min(trimHandles.end - 0.05, dragStartValue + percentDelta));
     trimHandles.start = newStart;
+    invalidateKeptSegmentsCache();
     updateTrimUI();
     if (video && !_scrubSeekPending) {
       _scrubSeekPending = true;
@@ -3948,6 +4517,7 @@ function handleDrag(e) {
   } else if (dragType === 'trim-end') {
     const newEnd = Math.max(trimHandles.start + 0.05, Math.min(1, dragStartValue + percentDelta));
     trimHandles.end = newEnd;
+    invalidateKeptSegmentsCache();
     updateTrimUI();
     if (video && !_scrubSeekPending) {
       _scrubSeekPending = true;
@@ -3959,6 +4529,30 @@ function handleDrag(e) {
         _forceRedraw = true;
         requestPreviewRedraw();
       });
+    }
+  } else if (dragType === 'clip-seam' && dragSegmentIndex >= 0 && dragSegmentIndex < videoClips.length - 1) {
+    const leftClip = videoClips[dragSegmentIndex];
+    const rightClip = videoClips[dragSegmentIndex + 1];
+    const minCutMs = leftClip.startTime + 150;
+    const maxCutMs = rightClip.endTime - 150;
+    if (maxCutMs > minCutMs) {
+      const nextCutMs = Math.round(Math.max(minCutMs, Math.min(maxCutMs, dragStartValue + timeDelta)));
+      leftClip.endTime = nextCutMs;
+      rightClip.startTime = nextCutMs;
+      invalidateKeptSegmentsCache();
+      renderVideoClips();
+      updateTrimUI();
+      if (video && !_scrubSeekPending) {
+        _scrubSeekPending = true;
+        requestAnimationFrame(() => {
+          _scrubSeekPending = false;
+          const target = nextCutMs / 1000;
+          if (video.fastSeek) video.fastSeek(target);
+          else video.currentTime = target;
+          _forceRedraw = true;
+          requestPreviewRedraw();
+        });
+      }
     }
   } else if (dragType === 'playhead') {
     const percent = (e.clientX - rect.left) / rect.width;
@@ -4157,13 +4751,14 @@ function handleDrag(e) {
 }
 
 function endDrag() {
-  if (isDragging && (dragType === 'segment' || dragType === 'handle-left' || dragType === 'handle-right' || dragType === 'blur-segment' || dragType === 'blur-handle-left' || dragType === 'blur-handle-right' || dragType === 'trim-start' || dragType === 'trim-end')) {
+  if (isDragging && (dragType === 'segment' || dragType === 'handle-left' || dragType === 'handle-right' || dragType === 'blur-segment' || dragType === 'blur-handle-left' || dragType === 'blur-handle-right' || dragType === 'trim-start' || dragType === 'trim-end' || dragType === 'clip-seam')) {
     if (_hasDraggedTimeline && _preDragState) {
       undoStack.push(_preDragState);
       redoStack = [];
       if (undoStack.length > 50) {
         undoStack.shift();
       }
+      updateUndoRedoButtons();
     }
     if (dragType === 'segment' || dragType === 'handle-left' || dragType === 'handle-right') {
       const activeSeg = (dragSegmentIndex >= 0 && dragSegmentIndex < zoomSegments.length) ? zoomSegments[dragSegmentIndex] : null;
@@ -4172,6 +4767,11 @@ function endDrag() {
         selectedZoomIndex = zoomSegments.indexOf(activeSeg);
       }
       if (analyzer && typeof analyzer.invalidatePathCache === 'function') analyzer.invalidatePathCache();
+    }
+    if (dragType === 'clip-seam' || dragType === 'trim-start' || dragType === 'trim-end') {
+      invalidateKeptSegmentsCache();
+      renderVideoClips();
+      updateTrimUI();
     }
     renderZoomSegments();
     updateZoomList();
@@ -4226,14 +4826,20 @@ function updateTrimUI() {
     }
   }
 
-  // Update time display with formatted range and net trimmed duration
+  // Update time display with formatted range and net trimmed/cut duration
+  invalidateKeptSegmentsCache();
   if (timeDisplay) {
     const startTime = trimHandles.start * dur;
     const endTime = trimHandles.end * dur;
     const startFormatted = formatTimeWithDecimals(startTime);
     const endFormatted = formatTimeWithDecimals(endTime);
-    const netDuration = (endTime - startTime).toFixed(1);
-    timeDisplay.textContent = `${startFormatted} - ${endFormatted} (${netDuration}s)`;
+    const deletedCount = getDeletedClipCount();
+    const netDuration = getEffectiveDuration(dur).toFixed(1);
+    if (deletedCount > 0) {
+      timeDisplay.textContent = `Net ${netDuration}s · ${deletedCount} cut${deletedCount > 1 ? 's' : ''}`;
+    } else {
+      timeDisplay.textContent = `${startFormatted} - ${endFormatted} (${netDuration}s)`;
+    }
   }
 
   // Legacy support for old overlay elements
@@ -4310,6 +4916,7 @@ function saveState() {
   undoStack.push({
     zoomSegments: JSON.parse(JSON.stringify(zoomSegments)),
     blurRegions: JSON.parse(JSON.stringify(blurRegions)),
+    videoClips: JSON.parse(JSON.stringify(videoClips)),
     trimHandles: { ...trimHandles },
     webcamState: captureWebcamUndoState()
   });
@@ -4327,6 +4934,7 @@ function undo() {
   redoStack.push({
     zoomSegments: JSON.parse(JSON.stringify(zoomSegments)),
     blurRegions: JSON.parse(JSON.stringify(blurRegions)),
+    videoClips: JSON.parse(JSON.stringify(videoClips)),
     trimHandles: { ...trimHandles },
     webcamState: captureWebcamUndoState()
   });
@@ -4334,7 +4942,11 @@ function undo() {
   const state = undoStack.pop();
   zoomSegments = state.zoomSegments;
   blurRegions = state.blurRegions || [];
+  if (Array.isArray(state.videoClips)) {
+    videoClips = state.videoClips;
+  }
   trimHandles = state.trimHandles;
+  invalidateKeptSegmentsCache();
   if (state.webcamState) {
     applyWebcamUndoState(state.webcamState);
   }
@@ -4352,6 +4964,11 @@ function undo() {
   } else {
     selectBlur(selectedBlurIndex, { seek: false });
   }
+  if (selectedClipId !== null && !videoClips.some(c => c.id === selectedClipId && !c.deleted)) {
+    selectedClipId = null;
+  }
+  renderVideoClips();
+  updateClipToolbarState();
   updateZoomUI();
   updateBlurUI();
   updateTrimUI();
@@ -4365,6 +4982,7 @@ function redo() {
   undoStack.push({
     zoomSegments: JSON.parse(JSON.stringify(zoomSegments)),
     blurRegions: JSON.parse(JSON.stringify(blurRegions)),
+    videoClips: JSON.parse(JSON.stringify(videoClips)),
     trimHandles: { ...trimHandles },
     webcamState: captureWebcamUndoState()
   });
@@ -4372,7 +4990,11 @@ function redo() {
   const state = redoStack.pop();
   zoomSegments = state.zoomSegments;
   blurRegions = state.blurRegions || [];
+  if (Array.isArray(state.videoClips)) {
+    videoClips = state.videoClips;
+  }
   trimHandles = state.trimHandles;
+  invalidateKeptSegmentsCache();
   if (state.webcamState) {
     applyWebcamUndoState(state.webcamState);
   }
@@ -4390,6 +5012,11 @@ function redo() {
   } else {
     selectBlur(selectedBlurIndex, { seek: false });
   }
+  if (selectedClipId !== null && !videoClips.some(c => c.id === selectedClipId && !c.deleted)) {
+    selectedClipId = null;
+  }
+  renderVideoClips();
+  updateClipToolbarState();
   updateZoomUI();
   updateBlurUI();
   updateTrimUI();
@@ -4705,6 +5332,7 @@ async function loadVideo(url) {
       generateTimeMarkers();
       drawTimelineAudioWaveform();
       analyzeZoom();
+      initVideoClips(videoDuration);
       renderBlurSegments();
       updateBlurUI();
       updateFaceCamUI();
@@ -5843,6 +6471,7 @@ function ensureSegmentFixedCoords(seg) {
 window.ensureSegmentFixedCoords = ensureSegmentFixedCoords;
 
 function selectZoom(index, options = {}) {
+  deselectAllClips();
   selectedZoomIndex = index;
   const shouldSeek = options.seek !== false;
 
@@ -5852,6 +6481,7 @@ function selectZoom(index, options = {}) {
   });
 
   updateZoomList();
+  updateClipToolbarState();
 
   const inspector = document.getElementById('selectedZoomInspector');
   const timeRangeEl = document.getElementById('inspectorTimeRange');
@@ -5997,6 +6627,7 @@ function deselectAllZooms() {
   selectedZoomIndex = -1;
   document.querySelectorAll('.zoom-segment-pill').forEach(p => p.classList.remove('selected'));
   updateZoomList();
+  updateClipToolbarState();
   const inspector = document.getElementById('selectedZoomInspector');
   if (inspector) inspector.style.display = 'none';
   previewCanvas?.classList.remove('focal-target-mode');
@@ -6351,8 +6982,10 @@ window.addZoomAtCurrentTime = addZoomAtCurrentTime;
 
 function resetTimeline() {
   saveState();
-  // Just reset trim handles to start and end
+  // Reset trim handles AND restore all split/deleted video clips
   trimHandles = { start: 0, end: 1 };
+  const dur = getVideoDuration();
+  initVideoClips(dur);
   if (video && video.duration) {
     video.currentTime = 0;
   }
@@ -6369,6 +7002,7 @@ function resetTimeline() {
     timelinePlayhead.style.left = '0%';
   }
   requestPreviewRedraw();
+  showToast('Reset trim & restored all video clips');
 }
 
 function togglePlay() {
@@ -6377,17 +7011,23 @@ function togglePlay() {
   if (isPlaying) {
     video.pause();
     isPlaying = false;
+    _pendingCutSkipTarget = null;
   } else {
-    // Start playback from trimmed start position
+    // Start playback inside a valid kept segment (skipping trimmed edges or deleted middle clips)
     const dur = getVideoDuration();
-    const trimStartTime = trimHandles.start * dur;
-    const trimEndTime = trimHandles.end * dur;
-
-    // If current time is outside trimmed range, jump to start
-    if (video.currentTime < trimStartTime || video.currentTime >= trimEndTime) {
-      video.currentTime = trimStartTime;
+    const nav = findNextKeptTime(video.currentTime, dur);
+    if (nav && (nav.action === 'jump' || nav.action === 'end')) {
+      video.currentTime = nav.target;
+      syncCameraVideoWithMain();
+    } else if (!nav) {
+      const trimStartTime = trimHandles.start * dur;
+      const trimEndTime = trimHandles.end * dur;
+      if (video.currentTime < trimStartTime || video.currentTime >= trimEndTime) {
+        video.currentTime = trimStartTime;
+      }
     }
 
+    _pendingCutSkipTarget = null;
     video.play();
     isPlaying = true;
   }
@@ -7598,6 +8238,35 @@ function startRenderLoop() {
       return;
     }
 
+    // 60 FPS CapCut-style cut auto-skip during playback (O(1) cached lookup, zero stutter)
+    if (isPlaying && video) {
+      const dur = getVideoDuration();
+      if (dur > 0 && getDeletedClipCount() > 0) {
+        const nav = findNextKeptTime(video.currentTime, dur);
+        if (nav && nav.action === 'end') {
+          video.pause();
+          video.currentTime = nav.target;
+          isPlaying = false;
+          _pendingCutSkipTarget = null;
+          syncCameraVideoWithMain();
+          updatePlayButton();
+          updateTimeline();
+        } else if (nav && nav.action === 'jump') {
+          const nowPerf = performance.now();
+          if (_pendingCutSkipTarget === null || Math.abs(_pendingCutSkipTarget - nav.target) > 0.05 || (nowPerf - _pendingCutSkipAt) > 250) {
+            _pendingCutSkipTarget = nav.target;
+            _pendingCutSkipAt = nowPerf;
+            video.currentTime = nav.target;
+            syncCameraVideoWithMain();
+            animationFrameId = requestAnimationFrame(render);
+            return;
+          }
+        } else {
+          _pendingCutSkipTarget = null;
+        }
+      }
+    }
+
     // Check if click ripple animations are active right now (80ms anticipation + 520ms radiation)
     const nowMs = video.currentTime * 1000;
     const clicksActive = settings.clickEnabled !== false && settings.clickStyle !== 'none' && cursorData.some(d =>
@@ -8764,6 +9433,11 @@ async function doExport() {
 
     const selectedFps = parseInt(document.getElementById('exportFps')?.value || '60');
 
+    const keptSegmentsForExport = getKeptSegments(getVideoDuration());
+    if (!keptSegmentsForExport || keptSegmentsForExport.length === 0) {
+      throw new Error('No active video clips remain to export. Please restore at least one clip.');
+    }
+
     const exportSettings = {
       background: settings.backgroundImage || (backgrounds[settings.background] || backgrounds['grad-1']),
       backgroundImage: settings.backgroundImage, // Pass image separately for video processor
@@ -8771,6 +9445,7 @@ async function doExport() {
       borderRadius: settings.background === 'hidden' ? 0 : (settings.borderRadius ?? 14),
       trimStart: trimStart,
       trimEnd: trimEnd,
+      keptSegments: keptSegmentsForExport.map(s => ({ start: s.start, end: s.end })),
       clickEnabled: settings.clickEnabled !== false,
       clickStyle: (settings.clickEnabled === false) ? 'none' : (settings.clickStyle || 'ripple'),
       clickWaves: settings.clickWaves || 'double',

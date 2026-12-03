@@ -218,13 +218,35 @@ class VideoProcessor {
         
         const trimStart = isFinite(this.settings.trimStart) ? this.settings.trimStart : 0;
         const trimEnd = isFinite(this.settings.trimEnd) ? this.settings.trimEnd : 1;
-        const startTime = Math.max(0, fullDuration * trimStart);
-        const endTime = Math.min(fullDuration, fullDuration * trimEnd);
-        const duration = endTime - startTime;
+        const fallbackStart = Math.max(0, fullDuration * trimStart);
+        const fallbackEnd = Math.min(fullDuration, fullDuration * trimEnd);
+
+        // Normalize non-destructive keptSegments (supports unlimited CapCut-style middle cuts)
+        let keptSegments = [];
+        if (Array.isArray(this.settings.keptSegments) && this.settings.keptSegments.length > 0) {
+          for (const seg of this.settings.keptSegments) {
+            const s = Math.max(0, Math.min(fullDuration, Number(seg.start) || 0));
+            const e = Math.max(s, Math.min(fullDuration, Number(seg.end) || 0));
+            if (e - s > 0.02) {
+              if (keptSegments.length > 0 && s - keptSegments[keptSegments.length - 1].end <= 0.015) {
+                keptSegments[keptSegments.length - 1].end = Math.max(keptSegments[keptSegments.length - 1].end, e);
+              } else {
+                keptSegments.push({ start: s, end: e });
+              }
+            }
+          }
+        }
+        if (keptSegments.length === 0) {
+          keptSegments = [{ start: fallbackStart, end: fallbackEnd }];
+        }
+
+        const startTime = keptSegments[0].start;
+        const endTime = keptSegments[keptSegments.length - 1].end;
+        const duration = keptSegments.reduce((sum, seg) => sum + Math.max(0, seg.end - seg.start), 0);
         
-        debugLog('[VideoProcessor] Trim settings - start:', trimStart, 'end:', trimEnd);
+        debugLog('[VideoProcessor] Trim settings - start:', trimStart, 'end:', trimEnd, 'keptSegments:', keptSegments.length);
         debugLog('[VideoProcessor] Processing range:', startTime.toFixed(2), 'to', endTime.toFixed(2), 
-                    'duration:', duration.toFixed(2), 'seconds');
+                    'net duration:', duration.toFixed(2), 'seconds');
 
         const padding = this.settings.padding;
         const requestedWidth = this.settings.outputWidth || videoWidth;
@@ -363,9 +385,14 @@ class VideoProcessor {
           this.audioSource = audioSource;
           audioDestination = audioContext.createMediaStreamDestination();
           this.audioDestination = audioDestination;
+
+          // Master export gain gate for click-free 12ms audio micro-fades across middle cuts (0% JS CPU cost)
+          this.exportGainNode = audioContext.createGain();
+          this.exportGainNode.gain.value = 1.0;
           
-          // Connect video audio to destination stream for capture
-          audioSource.connect(audioDestination);
+          // Connect video audio through export gain gate to destination stream for capture
+          audioSource.connect(this.exportGainNode);
+          this.exportGainNode.connect(audioDestination);
           // DO NOT connect to audioContext.destination - we don't want audio playing through speakers
           // Audio will be captured via audioDestination but won't be audible during export
           
@@ -656,8 +683,8 @@ class VideoProcessor {
         this.mediaRecorder.start(recorderTimeslice);
         debugLog('[VideoProcessor] MediaRecorder started with', (bitrate / 1000000).toFixed(1), 'Mbps bitrate,', recorderOptions.mimeType, 'codec');
 
-        // Process frames
-        await this.processFrames(zoomSegments, videoWidth, videoHeight, startTime, endTime, targetFps, onProgress);
+        // Process frames across all kept segments (fast-path when 1 segment, seamless pause/seek/resume when middle cuts exist)
+        await this.processFrames(zoomSegments, videoWidth, videoHeight, startTime, endTime, targetFps, onProgress, keptSegments);
 
         // Stop video and remove pause guard
         if (this._pauseGuard && this.video) {
@@ -670,9 +697,11 @@ class VideoProcessor {
         }
         
         // Ensure we get all data before stopping and cleanly await onstop
-        if (this.mediaRecorder.state === 'recording') {
+        if (this.mediaRecorder.state === 'recording' || this.mediaRecorder.state === 'paused') {
             debugLog('[VideoProcessor] Requesting final data and stopping MediaRecorder...');
-            this.mediaRecorder.requestData();
+            if (this.mediaRecorder.state === 'recording') {
+              try { this.mediaRecorder.requestData(); } catch (_) {}
+            }
             await new Promise(res => {
               const timeout = setTimeout(() => {
                 debugLog('[VideoProcessor] Stop wait fallback timeout reached');
@@ -784,8 +813,69 @@ class VideoProcessor {
     });
   }
 
-  async processFrames(zoomSegments, videoWidth, videoHeight, startTime, endTime, fps, onProgress) {
-    const duration = endTime - startTime;
+  fadeExportAudioGain(targetGain, durationMs = 12) {
+    if (!this.exportGainNode || !this.audioContext) return Promise.resolve();
+    try {
+      const now = this.audioContext.currentTime;
+      const param = this.exportGainNode.gain;
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(param.value, now);
+      param.linearRampToValueAtTime(targetGain, now + Math.max(0.004, durationMs / 1000));
+    } catch (_) {}
+    return new Promise(res => setTimeout(res, Math.max(4, durationMs)));
+  }
+
+  seekMediaElementForCut(mediaEl, targetTime, timeoutMs = 2500) {
+    if (!mediaEl) return Promise.resolve();
+    return new Promise((res) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        mediaEl.removeEventListener('seeked', onSeeked);
+        res();
+      };
+      const onSeeked = () => {
+        if (typeof mediaEl.requestVideoFrameCallback === 'function') {
+          let frameDone = false;
+          const fbTimer = setTimeout(() => {
+            if (!frameDone) {
+              frameDone = true;
+              finish();
+            }
+          }, 120);
+          try {
+            mediaEl.requestVideoFrameCallback(() => {
+              if (!frameDone) {
+                frameDone = true;
+                clearTimeout(fbTimer);
+                finish();
+              }
+            });
+          } catch (_) {
+            clearTimeout(fbTimer);
+            finish();
+          }
+        } else {
+          finish();
+        }
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      mediaEl.addEventListener('seeked', onSeeked, { once: true });
+      try {
+        mediaEl.currentTime = targetTime;
+      } catch (_) {
+        finish();
+      }
+    });
+  }
+
+  async processFrames(zoomSegments, videoWidth, videoHeight, startTime, endTime, fps, onProgress, keptSegments = null) {
+    const segments = (Array.isArray(keptSegments) && keptSegments.length > 0)
+      ? keptSegments
+      : [{ start: startTime, end: endTime }];
+    const totalDuration = Math.max(0.01, segments.reduce((sum, s) => sum + Math.max(0, s.end - s.start), 0));
     const padding = this.settings.padding;
     const radius = this.settings.borderRadius;
     
@@ -798,6 +888,9 @@ class VideoProcessor {
 
     return new Promise((resolve) => {
       let isProcessing = true;
+      let isTransitioningSegment = false;
+      let segmentIndex = 0;
+      let completedDuration = 0;
       let lastProgress = 0;
       let frameIndex = 0;
       
@@ -897,18 +990,76 @@ class VideoProcessor {
       }
 
       const drawFrame = async () => {
-        if (!isProcessing) return;
+        if (!isProcessing || isTransitioningSegment) return;
         
         const frameStart = performance.now();
         const elapsed = frameStart - lastFrameTimestamp;
         
-        // Check if we've reached the end time - don't stop on video.ended, only on reaching endTime
-        // This ensures we process the full trimmed duration even if video naturally ends
+        const activeSeg = segments[segmentIndex] || { start: startTime, end: endTime };
         const currentTime = this.video.currentTime;
-        const hasReachedEnd = (currentTime >= endTime - 0.05) || this.video.ended;
+        const segEndThreshold = (segmentIndex < segments.length - 1) ? 0.035 : 0.05;
+        const hasReachedSegEnd = (currentTime >= activeSeg.end - segEndThreshold) || this.video.ended;
         
-        if (hasReachedEnd) {
-          debugLog('[VideoProcessor] Reached end time:', endTime, 'at currentTime:', currentTime);
+        if (hasReachedSegEnd) {
+          if (segmentIndex < segments.length - 1 && !this.video.ended) {
+            // Seamless multi-clip transition: fade out audio, pause recorder, seek video+webcam, resume recorder, fade in audio
+            isTransitioningSegment = true;
+            if (frameTimeoutId) {
+              clearTimeout(frameTimeoutId);
+              frameTimeoutId = null;
+            }
+            completedDuration += Math.max(0, activeSeg.end - activeSeg.start);
+            segmentIndex++;
+            const nextSeg = segments[segmentIndex];
+            debugLog('[VideoProcessor] Jumping cut gap to segment', segmentIndex + 1, '/', segments.length, 'at', nextSeg.start.toFixed(2) + 's');
+
+            try {
+              await this.fadeExportAudioGain(0, 12);
+              if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
+                try { this.mediaRecorder.pause(); } catch (_) {}
+              }
+              this.video.pause();
+              if (this.webcamVideo && !this.webcamStream) {
+                try { this.webcamVideo.pause(); } catch (_) {}
+              }
+
+              const seekTasks = [this.seekMediaElementForCut(this.video, nextSeg.start, 2500)];
+              if (this.webcamVideo && !this.webcamStream) {
+                const camDur = (isFinite(this.webcamVideo.duration) && this.webcamVideo.duration > 0)
+                  ? this.webcamVideo.duration
+                  : Infinity;
+                const safeCamMax = isFinite(camDur) ? Math.max(0, camDur - 0.02) : nextSeg.start;
+                const camTarget = Math.max(0, Math.min(safeCamMax, nextSeg.start));
+                seekTasks.push(this.seekMediaElementForCut(this.webcamVideo, camTarget, 1500));
+              }
+              await Promise.all(seekTasks);
+
+              if (!isProcessing) return;
+
+              await this.video.play().catch(e => console.warn('[VideoProcessor] Segment resume play error:', e));
+              if (this.webcamVideo && !this.webcamStream && !this.webcamVideo.ended) {
+                await this.webcamVideo.play().catch(() => {});
+              }
+
+              if (this.mediaRecorder && this.mediaRecorder.state === 'paused') {
+                try { this.mediaRecorder.resume(); } catch (_) {}
+              }
+              // Smoothly ramp audio back up without blocking first frame draw
+              this.fadeExportAudioGain(1, 12);
+            } catch (cutErr) {
+              console.warn('[VideoProcessor] Segment transition warning:', cutErr);
+            }
+
+            nextFrameTime = performance.now();
+            lastFrameTimestamp = nextFrameTime;
+            isTransitioningSegment = false;
+            if (isProcessing) {
+              frameTimeoutId = setTimeout(() => drawFrame(), 0);
+            }
+            return;
+          }
+
+          debugLog('[VideoProcessor] Reached final end time:', activeSeg.end, 'at currentTime:', currentTime);
           isProcessing = false;
           if (frameTimeoutId) clearTimeout(frameTimeoutId);
           if (onProgress) onProgress(100);
@@ -1051,8 +1202,9 @@ class VideoProcessor {
           this.frameTiming.lastFpsUpdate = currentTimeForFps;
         }
         
-        // Progress
-        const progress = ((this.video.currentTime - startTime) / duration) * 100;
+        // Progress across all kept segments (accurate 0-100% even with multiple middle cuts)
+        const segElapsed = Math.max(0, Math.min(activeSeg.end - activeSeg.start, this.video.currentTime - activeSeg.start));
+        const progress = ((completedDuration + segElapsed) / totalDuration) * 100;
         if (onProgress && progress - lastProgress > 1) {
           onProgress(Math.min(99, progress));
           lastProgress = progress;
@@ -1114,10 +1266,11 @@ class VideoProcessor {
       // Let video play normally, but control output frame rate
       this.video.playbackRate = 1.0;
       
-      // Ensure video doesn't pause during processing
+      // Ensure video doesn't pause unexpectedly during processing (but allow intentional pauses during cut transitions)
       // Keep a named reference so we can remove it on cleanup
       this._pauseGuard = () => {
-        if (isProcessing && this.video && this.video.currentTime < endTime) {
+        const curSeg = segments[segmentIndex] || { end: endTime };
+        if (isProcessing && !isTransitioningSegment && this.video && this.video.currentTime < curSeg.end) {
           debugLog('[VideoProcessor] Video paused during processing, resuming...');
           this.video.play().catch(e => console.warn('[VideoProcessor] Resume error:', e));
         }
@@ -2315,8 +2468,12 @@ class VideoProcessor {
         mixerGain.connect(merger, 0, 0); // Left channel
         mixerGain.connect(merger, 0, 1); // Right channel
         
-        // Connect merger to destination
-        merger.connect(this.audioDestination);
+        // Connect merger through export gain gate (if present) to destination
+        if (this.exportGainNode) {
+          merger.connect(this.exportGainNode);
+        } else {
+          merger.connect(this.audioDestination);
+        }
         
         // Store mixer reference for cleanup
         this.audioMixer = mixerGain;
@@ -2333,7 +2490,12 @@ class VideoProcessor {
         if (!this.audioDestination) {
           this.audioDestination = this.audioContext.createMediaStreamDestination();
         }
-        cameraAudioSource.connect(this.audioDestination);
+        if (!this.exportGainNode) {
+          this.exportGainNode = this.audioContext.createGain();
+          this.exportGainNode.gain.value = 1.0;
+          this.exportGainNode.connect(this.audioDestination);
+        }
+        cameraAudioSource.connect(this.exportGainNode);
         this.cameraAudioSource = cameraAudioSource;
         debugLog('[VideoProcessor] Using camera audio only (no screen audio)');
       }
@@ -2412,6 +2574,14 @@ class VideoProcessor {
         console.warn('[VideoProcessor] Error disconnecting audio merger:', e);
       }
     }
+    if (this.exportGainNode) {
+      try {
+        this.exportGainNode.disconnect();
+        this.exportGainNode = null;
+      } catch (e) {
+        console.warn('[VideoProcessor] Error disconnecting export gain node:', e);
+      }
+    }
     if (this.audioDestination) {
       try {
         this.audioDestination.disconnect();
@@ -2460,6 +2630,14 @@ class VideoProcessor {
         this.audioMerger = null;
       } catch (e) {
         console.warn('[VideoProcessor] Error disconnecting audio merger:', e);
+      }
+    }
+    if (this.exportGainNode) {
+      try {
+        this.exportGainNode.disconnect();
+        this.exportGainNode = null;
+      } catch (e) {
+        console.warn('[VideoProcessor] Error disconnecting export gain node:', e);
       }
     }
   }
