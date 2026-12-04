@@ -1523,121 +1523,358 @@
       box-shadow: 0 4px 14px rgba(88, 101, 242, 0.28);
     }
 
-    .welcome-banner {
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(88, 101, 242, 0.12) 100%);
-      border: 1px solid rgba(88, 101, 242, 0.34);
-      border-radius: 14px;
-      padding: 10px 14px;
-      margin-bottom: 10px;
+    /* ========== HERO WELCOME GUIDE MODAL & CUSTOM STUDIO THUMBNAIL ========== */
+    @keyframes welcomeModalPop {
+      from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .studio-modal-content.welcome-modal-content {
+      max-width: 620px;
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      border-radius: 22px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow:
+        0 32px 90px rgba(0, 0, 0, 0.92),
+        0 0 0 1px rgba(16, 185, 129, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      animation: welcomeModalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .welcome-modal-content .studio-modal-banner {
+      padding: 18px 22px 14px;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(88, 101, 242, 0.16) 100%);
+    }
+
+    .welcome-modal-content .studio-modal-badge {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(52, 211, 153, 0.42);
+      color: #6ee7b7;
+    }
+
+    .welcome-modal-content .studio-modal-title {
+      font-size: 19px;
+      letter-spacing: -0.025em;
+    }
+
+    .welcome-modal-scroll-body {
+      padding: 16px 22px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    /* Interactive 16:9 Studio Guide Thumbnail Card */
+    .welcome-video-card {
+      position: relative;
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: 250px;
+      border-radius: 15px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      background:
+        radial-gradient(ellipse 75% 75% at 22% 18%, rgba(16, 185, 129, 0.24) 0%, transparent 65%),
+        radial-gradient(ellipse 70% 70% at 84% 80%, rgba(99, 102, 241, 0.28) 0%, transparent 65%),
+        linear-gradient(145deg, #070b14 0%, #0d1424 52%, #0a101d 100%);
+      text-decoration: none;
+      cursor: pointer;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+    }
+
+    .welcome-video-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(52, 211, 153, 0.55);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.78), 0 0 28px rgba(16, 185, 129, 0.22);
+    }
+
+    /* Subtle studio perspective grid inside custom thumbnail */
+    .welcome-thumb-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 24px 24px;
+      pointer-events: none;
+    }
+
+    /* Custom Pure-Vector Studio Artwork (0 KB, <1ms paint, offline fallback) */
+    .welcome-thumb-art {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .welcome-video-card:hover .welcome-thumb-art {
+      transform: scale(1.03);
+    }
+
+    /* Optional real YouTube Thumbnail (auto-fades in when GUIDE_YOUTUBE_URL is configured) */
+    .welcome-thumb-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 0.28s ease, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+
+    .welcome-thumb-img.is-loaded {
+      opacity: 1;
+    }
+
+    .welcome-video-card:hover .welcome-thumb-img.is-loaded {
+      transform: scale(1.04);
+    }
+
+    /* Top badges inside thumbnail */
+    .welcome-thumb-top {
+      position: absolute;
+      top: 11px;
+      left: 12px;
+      right: 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      position: relative;
+      gap: 8px;
+      z-index: 3;
+      pointer-events: none;
     }
 
-    .welcome-banner-left {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-      min-width: 0;
-      flex: 1 1 auto;
-    }
-
-    .welcome-banner-badge {
+    .welcome-thumb-pill {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 2px 8px;
+      gap: 6px;
+      padding: 4px 9px;
       border-radius: 999px;
+      background: rgba(6, 9, 16, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       font-size: 10px;
       font-weight: 700;
       letter-spacing: 0.04em;
+      color: #f3f4f6;
       text-transform: uppercase;
-      color: #6ee7b7;
-      background: rgba(16, 185, 129, 0.16);
-      border: 1px solid rgba(16, 185, 129, 0.32);
-      margin-bottom: 4px;
     }
 
-    .welcome-banner-title {
-      font-size: 13.5px;
-      font-weight: 700;
+    .welcome-thumb-pill .yt-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #ff2e4c;
+      box-shadow: 0 0 8px #ff2e4c;
+    }
+
+    .welcome-thumb-duration {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      color: #cbd5e1;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(6, 9, 16, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    /* Centered YouTube Studio Play Button */
+    .welcome-play-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .welcome-play-btn {
+      width: 64px;
+      height: 44px;
+      border-radius: 13px;
+      background: linear-gradient(180deg, #ff2a46 0%, #dc143c 100%);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      box-shadow:
+        0 10px 30px rgba(220, 20, 60, 0.55),
+        0 0 0 8px rgba(255, 42, 70, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease;
+    }
+
+    .welcome-video-card:hover .welcome-play-btn {
+      transform: scale(1.1);
+      box-shadow:
+        0 14px 36px rgba(220, 20, 60, 0.72),
+        0 0 0 12px rgba(255, 42, 70, 0.24),
+        inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+
+    /* Bottom Glass Caption Strip inside thumbnail */
+    .welcome-thumb-caption {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 26px 14px 11px;
+      background: linear-gradient(180deg, transparent 0%, rgba(5, 7, 12, 0.86) 55%, rgba(5, 7, 12, 0.96) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 3;
+    }
+
+    .welcome-thumb-title {
+      font-size: 12.5px;
+      font-weight: 650;
       color: #ffffff;
       letter-spacing: -0.01em;
-      margin-bottom: 2px;
     }
 
-    .welcome-banner-desc {
-      font-size: 12px;
-      color: var(--text-secondary);
+    .welcome-thumb-cta {
+      font-size: 11px;
+      font-weight: 650;
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .welcome-video-notice {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 9px;
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      font-size: 11.5px;
+      color: #a7f3d0;
       line-height: 1.4;
     }
 
-    .welcome-banner-actions {
+    .welcome-video-notice.visible {
+      display: flex;
+    }
+
+    /* Compact 3-Step Studio Strip */
+    .welcome-steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+    }
+
+    .welcome-step-card {
+      padding: 10px 11px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.075);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .welcome-step-head {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .welcome-step-num {
+      width: 18px;
+      height: 18px;
+      border-radius: 6px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: #6ee7b7;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       flex-shrink: 0;
+    }
+
+    .welcome-step-desc {
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.38;
+    }
+
+    /* Dual-Action Modal Footer */
+    .welcome-modal-footer {
+      padding: 13px 22px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(5, 7, 12, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
       flex-wrap: wrap;
     }
 
-    .welcome-discord-btn {
+    .welcome-footer-actions {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 8px 13px;
-      border-radius: 9px;
-      background: linear-gradient(180deg, #5865F2 0%, #4752C4 100%);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      color: #ffffff;
+      gap: 8px;
+      margin-left: auto;
+    }
+
+    .welcome-discord-mini {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(88, 101, 242, 0.16);
+      border: 1px solid rgba(129, 140, 248, 0.38);
+      color: #e0e7ff;
       font-size: 12px;
-      font-weight: 650;
+      font-weight: 600;
       text-decoration: none;
-      box-shadow: 0 4px 14px rgba(88, 101, 242, 0.38);
       transition: all 0.16s ease;
       white-space: nowrap;
     }
 
-    .welcome-discord-btn:hover {
-      background: linear-gradient(180deg, #6974f7 0%, #4e5ad4 100%);
-      transform: translateY(-1px);
-      box-shadow: 0 6px 18px rgba(88, 101, 242, 0.5);
-    }
-
-    .welcome-guide-btn {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: var(--text-primary);
-      font-size: 11.5px;
-      font-weight: 600;
-      padding: 7px 10px;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-
-    .welcome-guide-btn:hover {
-      background: rgba(255, 255, 255, 0.1);
+    .welcome-discord-mini:hover {
+      background: #5865F2;
+      border-color: #818cf8;
       color: #ffffff;
     }
 
-    .welcome-dismiss-btn {
-      background: transparent;
-      border: none;
-      color: var(--text-muted);
-      font-size: 17px;
-      line-height: 1;
-      cursor: pointer;
-      padding: 4px 6px;
-      border-radius: 6px;
-      transition: color 0.15s ease, background 0.15s ease;
-    }
-
-    .welcome-dismiss-btn:hover {
-      color: #ffffff;
-      background: rgba(255, 255, 255, 0.08);
+    .welcome-start-btn {
+      width: auto;
+      padding: 9px 18px;
+      font-size: 12.5px;
+      border-radius: 10px;
     }
 
     .tile-discord-helper {
@@ -2103,9 +2340,16 @@
         padding: 9px 8px;
         gap: 6px;
       }
-      .welcome-banner {
+      .welcome-steps-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .welcome-modal-footer {
         flex-direction: column;
         align-items: stretch;
+      }
+      .welcome-footer-actions {
+        margin-left: 0;
+        justify-content: space-between;
       }
     }
 
@@ -2157,21 +2401,6 @@
 
   <!-- Main Content -->
   <main class="container">
-    <!-- Welcome Banner (Visible on Welcome / First Launch) -->
-    <section id="welcomeBanner" class="welcome-banner" aria-label="Welcome to CursorDemo Studio">
-      <div class="welcome-banner-left">
-        <div>
-          <div class="welcome-banner-badge">👋 Welcome to CursorDemo Studio</div>
-          <div class="welcome-banner-title">Ready to create cinematic product demo recordings?</div>
-          <div class="welcome-banner-desc">Capture high-resolution video with automatic cursor zoom, webcam overlay, and studio-grade 4K 60FPS export.</div>
-        </div>
-      </div>
-      <div class="welcome-banner-actions">
-        <button type="button" id="openWelcomeModalBtn" class="welcome-guide-btn">Quick Guide</button>
-        <button type="button" id="dismissWelcomeBannerBtn" class="welcome-dismiss-btn" aria-label="Dismiss welcome banner" title="Dismiss">&times;</button>
-      </div>
-    </section>
-
     <div class="studio-card">
 
       <!-- Deck Header -->
@@ -2532,53 +2761,175 @@
     </div>
   </div>
 
-  <!-- Welcome to CursorDemo Studio Onboarding Modal (Opens on ?welcome=1 or Quick Guide click) -->
+  <!-- Welcome to CursorDemo Studio Onboarding Modal (Full-Screen Blurred Center Card) -->
   <div id="welcomeModal" class="studio-modal hidden" role="dialog" aria-modal="true" aria-labelledby="welcomeModalTitle">
     <div class="studio-modal-backdrop" id="welcomeModalBackdrop"></div>
-    <div class="studio-modal-content">
+    <div class="studio-modal-content welcome-modal-content">
       <div class="studio-modal-banner">
         <div>
           <div class="studio-modal-badge">✨ Welcome to CursorDemo Studio</div>
-          <h2 class="studio-modal-title" id="welcomeModalTitle">Create Studio-Grade Demos in Seconds</h2>
-          <p class="studio-modal-subtitle">100% free, local 4K 60fps screen recorder with automatic cursor zoom &amp; zero watermarks.</p>
+          <h2 class="studio-modal-title" id="welcomeModalTitle">Ready to create cinematic product demo recordings?</h2>
+          <p class="studio-modal-subtitle">Capture high-resolution video with automatic cursor zoom, webcam overlay, and studio-grade 4K 60FPS export.</p>
         </div>
-        <button type="button" class="studio-modal-close" id="closeWelcomeModal" aria-label="Close welcome modal">&times;</button>
+        <button type="button" class="studio-modal-close" id="closeWelcomeModal" aria-label="Close welcome modal" title="Close for now">&times;</button>
       </div>
-      <div class="studio-modal-body">
-        <div class="discord-perks-grid">
-          <div class="discord-perk-item">
-            <span>🖥️</span>
-            <div>
-              <strong>1. Pick Any Screen, Window, or Tab</strong>
-              Choose your display source and optional 1:1 Face Cam or microphone audio.
-            </div>
-          </div>
-          <div class="discord-perk-item">
-            <span>🔍</span>
-            <div>
-              <strong>2. Automatic Cursor Zoom &amp; Privacy Blur</strong>
-              CursorDemo tracks your clicks at 60Hz and synthesizes smooth camera pans &amp; zooms.
-            </div>
-          </div>
-          <div class="discord-perk-item">
-            <span>💬</span>
-            <div>
-              <strong>3. Join Our Discord for Support &amp; Feature Requests</strong>
-              Have a feature idea or ran into an issue? Chat directly with the creators on Discord!
-            </div>
-          </div>
-        </div>
 
-        <a id="welcomeModalDiscordBtn" href="https://discord.gg/gwATujg6yq" target="_blank" rel="noopener noreferrer" data-discord-link="true" class="btn-discord-cta">
-          <svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
+      <div class="welcome-modal-scroll-body">
+        <!-- Creative Custom Studio YouTube Video Guide Thumbnail (Drop-In YouTube URL Ready) -->
+        <a id="welcomeVideoCard" class="welcome-video-card" href="#welcome-guide" aria-label="Watch CursorDemo Quick Start Video Guide">
+          <div class="welcome-thumb-grid"></div>
+
+          <!-- Pure Vector Studio Cinema Artwork (0 KB, Retina sharp, instant load & offline fallback) -->
+          <svg class="welcome-thumb-art" viewBox="0 0 640 360" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="wtWinBg" x1="88" y1="48" x2="552" y2="270" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#141c2f"/>
+                <stop offset="100%" stop-color="#0b101d"/>
+              </linearGradient>
+              <linearGradient id="wtHeroGlow" x1="150" y1="80" x2="490" y2="235" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#10b981" stop-opacity="0.22"/>
+                <stop offset="100%" stop-color="#6366f1" stop-opacity="0.18"/>
+              </linearGradient>
+              <linearGradient id="wtZoomRing" x1="250" y1="90" x2="400" y2="230" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#34d399"/>
+                <stop offset="100%" stop-color="#38bdf8"/>
+              </linearGradient>
+              <linearGradient id="wtClipBar" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#14b8a6" stop-opacity="0.85"/>
+                <stop offset="100%" stop-color="#10b981" stop-opacity="0.7"/>
+              </linearGradient>
+              <linearGradient id="wtZoomPill" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#6366f1"/>
+                <stop offset="100%" stop-color="#a855f7"/>
+              </linearGradient>
+            </defs>
+
+            <!-- Soft ambient aura behind studio window -->
+            <ellipse cx="320" cy="164" rx="225" ry="96" fill="url(#wtHeroGlow)"/>
+
+            <!-- Miniature macOS Studio Editor Window -->
+            <rect x="82" y="42" width="476" height="232" rx="14" fill="url(#wtWinBg)" stroke="rgba(255,255,255,0.14)" stroke-width="1.2"/>
+            <!-- macOS Titlebar -->
+            <path d="M82 56C82 48.268 88.268 42 96 42H544C551.732 42 558 48.268 558 56V68H82V56Z" fill="rgba(255,255,255,0.04)"/>
+            <line x1="82" y1="68" x2="558" y2="68" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+            <circle cx="100" cy="55" r="4" fill="#ff5f57"/>
+            <circle cx="114" cy="55" r="4" fill="#febc2e"/>
+            <circle cx="128" cy="55" r="4" fill="#28c840"/>
+            <rect x="258" y="51" width="124" height="8" rx="4" fill="rgba(255,255,255,0.08)"/>
+
+            <!-- Mock UI Content inside recorded screen -->
+            <rect x="102" y="84" width="110" height="122" rx="8" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.07)"/>
+            <rect x="114" y="98" width="66" height="7" rx="3.5" fill="rgba(255,255,255,0.18)"/>
+            <rect x="114" y="115" width="84" height="6" rx="3" fill="rgba(255,255,255,0.09)"/>
+            <rect x="114" y="130" width="74" height="6" rx="3" fill="rgba(255,255,255,0.09)"/>
+            <rect x="114" y="145" width="82" height="6" rx="3" fill="rgba(255,255,255,0.09)"/>
+            <rect x="114" y="172" width="76" height="20" rx="6" fill="rgba(16,185,129,0.2)" stroke="rgba(52,211,153,0.4)"/>
+
+            <!-- Main Focus Card on Screen -->
+            <rect x="226" y="84" width="312" height="122" rx="10" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.08)"/>
+            <rect x="244" y="100" width="120" height="9" rx="4.5" fill="rgba(255,255,255,0.2)"/>
+            <rect x="244" y="118" width="188" height="6" rx="3" fill="rgba(255,255,255,0.1)"/>
+            <rect x="244" y="134" width="152" height="6" rx="3" fill="rgba(255,255,255,0.08)"/>
+
+            <!-- Auto-Zoom Cinematic Focus Reticle & Click Ripple -->
+            <circle cx="386" cy="148" r="46" stroke="url(#wtZoomRing)" stroke-width="1.5" stroke-dasharray="5 5" opacity="0.72"/>
+            <circle cx="386" cy="148" r="28" stroke="#34d399" stroke-width="1.4" opacity="0.45"/>
+            <circle cx="386" cy="148" r="14" fill="rgba(52,211,153,0.16)" stroke="#6ee7b7" stroke-width="1.5"/>
+            <!-- Auto-Zoom 2.0x mini pill -->
+            <rect x="424" y="102" width="54" height="18" rx="9" fill="rgba(16,185,129,0.22)" stroke="rgba(52,211,153,0.55)"/>
+            <text x="451" y="114" text-anchor="middle" fill="#a7f3d0" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">2.0× ZOOM</text>
+            <!-- Crisp Cursor Pointer -->
+            <path d="M385 147L399 156L392 158L396 166L392.5 167.5L388.5 159.5L384 164.5V147Z" fill="#ffffff" stroke="#06070a" stroke-width="1.2"/>
+
+            <!-- Miniature Face Cam PiP Bubble -->
+            <circle cx="514" cy="182" r="21" fill="#162136" stroke="#34d399" stroke-width="2"/>
+            <circle cx="514" cy="177" r="6.5" fill="#94a3b8"/>
+            <path d="M501 196C503.5 189.5 508.5 187 514 187C519.5 187 524.5 189.5 527 196" stroke="#94a3b8" stroke-width="3.2" stroke-linecap="round"/>
+
+            <!-- Miniature Studio Timeline Bar (Zoom Pills + Cut Clips) -->
+            <rect x="96" y="218" width="448" height="44" rx="8" fill="#07090f" stroke="rgba(255,255,255,0.09)"/>
+            <!-- Zoom Track Pills -->
+            <rect x="116" y="225" width="96" height="12" rx="6" fill="url(#wtZoomPill)" opacity="0.88"/>
+            <rect x="242" y="225" width="128" height="12" rx="6" fill="url(#wtZoomPill)" opacity="0.88"/>
+            <rect x="404" y="225" width="84" height="12" rx="6" fill="url(#wtZoomPill)" opacity="0.88"/>
+            <!-- Video Clips Track (showing a middle cut) -->
+            <rect x="108" y="243" width="144" height="11" rx="4" fill="url(#wtClipBar)"/>
+            <rect x="256" y="243" width="46" height="11" rx="4" fill="rgba(239,68,68,0.22)" stroke="rgba(248,113,113,0.65)" stroke-dasharray="3 2"/>
+            <rect x="306" y="243" width="226" height="11" rx="4" fill="url(#wtClipBar)"/>
+            <!-- Playhead Line -->
+            <line x1="254" y1="216" x2="254" y2="264" stroke="#ffffff" stroke-width="1.6"/>
+            <circle cx="254" cy="218" r="3" fill="#34d399"/>
           </svg>
-          <span>💬 Join Discord — Support &amp; Feature Requests →</span>
+
+          <!-- Real YouTube Thumbnail Slot (auto-shown when GUIDE_YOUTUBE_URL is set) -->
+          <img id="welcomeVideoThumbImg" class="welcome-thumb-img" alt="CursorDemo Studio Video Guide Thumbnail" loading="lazy">
+
+          <div class="welcome-thumb-top">
+            <span class="welcome-thumb-pill">
+              <span class="yt-dot"></span>
+              <span>Quick Start Video Guide</span>
+            </span>
+            <span class="welcome-thumb-duration">4K · Auto-Zoom Walkthrough</span>
+          </div>
+
+          <div class="welcome-play-overlay">
+            <div class="welcome-play-btn" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="8 5 19 12 8 19 8 5"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="welcome-thumb-caption">
+            <span class="welcome-thumb-title">Watch: Record, Auto-Zoom, Cut &amp; Export in 2 Minutes</span>
+            <span class="welcome-thumb-cta" id="welcomeVideoCtaText">Video Guide · Coming Soon</span>
+          </div>
         </a>
 
-        <button type="button" id="welcomeStartRecordingBtn" class="btn btn-primary" style="padding: 11px 16px;">
-          Get Started &amp; Choose Screen →
-        </button>
+        <div id="welcomeVideoNotice" class="welcome-video-notice" role="status">
+          <span>🎬</span>
+          <span>Our YouTube walkthrough video link is being finalized. Click <strong>Start Recording</strong> below to try CursorDemo Studio right away!</span>
+        </div>
+
+        <!-- Compact 3-Step Quick Onboarding Strip -->
+        <div class="welcome-steps-grid">
+          <div class="welcome-step-card">
+            <div class="welcome-step-head">
+              <span class="welcome-step-num">1</span>
+              <span>Capture</span>
+            </div>
+            <div class="welcome-step-desc">Pick any screen, window, or tab with optional Face Cam &amp; mic.</div>
+          </div>
+          <div class="welcome-step-card">
+            <div class="welcome-step-head">
+              <span class="welcome-step-num">2</span>
+              <span>Auto-Zoom &amp; Cut</span>
+            </div>
+            <div class="welcome-step-desc">Smooth 60Hz cursor zoom, privacy blur &amp; CapCut-style clip cuts.</div>
+          </div>
+          <div class="welcome-step-card">
+            <div class="welcome-step-head">
+              <span class="welcome-step-num">3</span>
+              <span>Export 4K</span>
+            </div>
+            <div class="welcome-step-desc">100% local 4K 60FPS MP4/WebM export with zero watermarks.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="welcome-modal-footer">
+        <button type="button" class="modal-footer-link" id="welcomeDontShowAgainBtn">Don't show again</button>
+        <div class="welcome-footer-actions">
+          <a id="welcomeModalDiscordBtn" href="https://discord.gg/gwATujg6yq" target="_blank" rel="noopener noreferrer" data-discord-link="true" class="welcome-discord-mini">
+            <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
+            </svg>
+            <span>Discord</span>
+          </a>
+          <button type="button" id="welcomeStartRecordingBtn" class="btn btn-primary welcome-start-btn">
+            Start Recording →
+          </button>
+        </div>
       </div>
     </div>
   </div>

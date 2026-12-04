@@ -697,7 +697,7 @@ window.addEventListener('keydown', (e) => {
   if (isWelcomeModalOpen) {
     if (e.code === 'Escape') {
       e.preventDefault();
-      closeWelcomeModal();
+      closeWelcomeModal(false);
     }
     return;
   }
@@ -2996,6 +2996,65 @@ try {
 }
 
 // ========== WELCOME PAGE & DISCORD SUPPORT / CRASH MODAL CONTROLLER ==========
+// Drop-in YouTube Quick Guide URL: paste any youtube.com/watch?v=... or youtu.be/... link here
+const GUIDE_YOUTUBE_URL = '';
+
+function extractYouTubeVideoId(url) {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  const match = trimmed.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  return match ? match[1] : null;
+}
+
+function syncWelcomeVideoCard() {
+  const card = document.getElementById('welcomeVideoCard');
+  const thumbImg = document.getElementById('welcomeVideoThumbImg');
+  const ctaText = document.getElementById('welcomeVideoCtaText');
+  const noticeEl = document.getElementById('welcomeVideoNotice');
+  if (!card) return;
+
+  const videoId = extractYouTubeVideoId(GUIDE_YOUTUBE_URL);
+  if (videoId) {
+    card.setAttribute('href', GUIDE_YOUTUBE_URL.trim());
+    card.setAttribute('target', '_blank');
+    card.setAttribute('rel', 'noopener noreferrer');
+    if (ctaText) ctaText.textContent = 'Watch on YouTube ↗';
+    if (noticeEl) noticeEl.classList.remove('visible');
+
+    if (thumbImg && thumbImg.dataset.loadedVideoId !== videoId) {
+      thumbImg.dataset.loadedVideoId = videoId;
+      thumbImg.classList.remove('is-loaded');
+      thumbImg.onload = () => {
+        // Guard against YouTube's tiny 120x90 placeholder on missing maxresdefault
+        if (thumbImg.naturalWidth <= 120 && thumbImg.src.includes('maxresdefault.jpg')) {
+          thumbImg.src = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+          return;
+        }
+        thumbImg.classList.add('is-loaded');
+      };
+      thumbImg.onerror = () => {
+        if (thumbImg.src.includes('maxresdefault.jpg')) {
+          thumbImg.src = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+        } else {
+          // Offline / unavailable: gracefully keep custom vector Studio artwork visible
+          thumbImg.classList.remove('is-loaded');
+        }
+      };
+      thumbImg.src = `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`;
+    }
+  } else {
+    card.setAttribute('href', '#welcome-guide');
+    card.removeAttribute('target');
+    card.removeAttribute('rel');
+    if (ctaText) ctaText.textContent = 'Video Guide · Coming Soon';
+    if (thumbImg) {
+      thumbImg.classList.remove('is-loaded');
+      thumbImg.removeAttribute('src');
+    }
+  }
+}
+
 function syncAllDiscordLinks() {
   document.querySelectorAll('[data-discord-link="true"]').forEach((el) => {
     el.setAttribute('href', DISCORD_INVITE_URL);
@@ -3006,27 +3065,23 @@ function openWelcomeModal() {
   const modal = document.getElementById('welcomeModal');
   if (!modal) return;
   syncAllDiscordLinks();
+  syncWelcomeVideoCard();
+  const noticeEl = document.getElementById('welcomeVideoNotice');
+  if (noticeEl) noticeEl.classList.remove('visible');
   modal.classList.remove('hidden');
 }
 
-function closeWelcomeModal() {
+function closeWelcomeModal(permanent = false) {
   const modal = document.getElementById('welcomeModal');
   if (modal) {
     modal.classList.add('hidden');
   }
-  try {
-    localStorage.setItem('cursordemo.welcomeSeen', 'true');
-  } catch (_) {}
-}
-
-function dismissWelcomeBanner() {
-  const banner = document.getElementById('welcomeBanner');
-  if (banner) {
-    banner.classList.add('hidden');
+  if (permanent === true) {
+    try {
+      localStorage.setItem('cursordemo.welcomeDismissedPermanently', 'true');
+      localStorage.setItem('cursordemo.welcomeSeen', 'true');
+    } catch (_) {}
   }
-  try {
-    sessionStorage.setItem('cursordemo.welcomeBannerDismissed', 'true');
-  } catch (_) {}
 }
 
 function showDiscordModal(options = {}) {
@@ -3119,33 +3174,36 @@ function closeDiscordModal(dismissPermanently = false) {
 
 function setupDiscordAndWelcomeUI() {
   syncAllDiscordLinks();
+  syncWelcomeVideoCard();
 
-  // Welcome banner & modal controls
-  const welcomeBanner = document.getElementById('welcomeBanner');
-  try {
-    // Clear any previous permanent dismissal so the banner is restored for the user
-    localStorage.removeItem('cursordemo.welcomeBannerDismissed');
-    if (sessionStorage.getItem('cursordemo.welcomeBannerDismissed') === 'true' && !urlParams.get('welcome')) {
-      welcomeBanner?.classList.add('hidden');
-    }
-  } catch (_) {}
-
+  // Welcome modal controls (Close × = temporary for this view; Don't show again = permanent)
   document.getElementById('topbarGuideBtn')?.addEventListener('click', openWelcomeModal);
-  document.getElementById('dismissWelcomeBannerBtn')?.addEventListener('click', dismissWelcomeBanner);
-  document.getElementById('openWelcomeModalBtn')?.addEventListener('click', openWelcomeModal);
-  document.getElementById('closeWelcomeModal')?.addEventListener('click', closeWelcomeModal);
-  document.getElementById('welcomeModalBackdrop')?.addEventListener('click', closeWelcomeModal);
+  document.getElementById('closeWelcomeModal')?.addEventListener('click', () => closeWelcomeModal(false));
+  document.getElementById('welcomeModalBackdrop')?.addEventListener('click', () => closeWelcomeModal(false));
+  document.getElementById('welcomeDontShowAgainBtn')?.addEventListener('click', () => closeWelcomeModal(true));
   document.getElementById('welcomeStartRecordingBtn')?.addEventListener('click', () => {
-    closeWelcomeModal();
+    closeWelcomeModal(false);
     selectScreenBtn?.focus();
   });
 
-  // Auto-open Welcome modal on ?welcome=1 install redirect
+  // Video card click guard when GUIDE_YOUTUBE_URL is not yet configured
+  document.getElementById('welcomeVideoCard')?.addEventListener('click', (e) => {
+    if (!extractYouTubeVideoId(GUIDE_YOUTUBE_URL)) {
+      e.preventDefault();
+      const noticeEl = document.getElementById('welcomeVideoNotice');
+      if (noticeEl) noticeEl.classList.add('visible');
+    }
+  });
+
+  // Auto-open centered Welcome Guide Modal unless user explicitly clicked "Don't show again"
   try {
-    if (urlParams.get('welcome') === '1' && localStorage.getItem('cursordemo.welcomeSeen') !== 'true') {
+    const isPermanentlyDismissed = localStorage.getItem('cursordemo.welcomeDismissedPermanently') === 'true';
+    if (!isPermanentlyDismissed) {
       openWelcomeModal();
     }
-  } catch (_) {}
+  } catch (_) {
+    openWelcomeModal();
+  }
 
   // Discord modal controls
   document.getElementById('openRecordDiscordModalBtn')?.addEventListener('click', () => {
@@ -3241,6 +3299,5 @@ if (typeof window !== 'undefined') {
   window.closeDiscordModal = closeDiscordModal;
   window.openWelcomeModal = openWelcomeModal;
   window.closeWelcomeModal = closeWelcomeModal;
-  window.dismissWelcomeBanner = dismissWelcomeBanner;
 }
 
