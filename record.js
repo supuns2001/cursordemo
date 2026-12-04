@@ -102,9 +102,18 @@ const cameraStatusText = document.getElementById('cameraStatusText');
 
 // Studio UI Elements
 const recordingQualitySelect = document.getElementById('recordingQualitySelect');
-const modeScreenOnly = document.getElementById('modeScreenOnly');
-const modeScreenCam = document.getElementById('modeScreenCam');
+const faceCamToggle = document.getElementById('faceCamToggle');
+const faceCamRow = document.getElementById('faceCamRow');
+const faceCamStatusPill = document.getElementById('faceCamStatusPill');
+const micToggle = document.getElementById('micToggle');
+const micRow = document.getElementById('micRow');
+const micStatusPill = document.getElementById('micStatusPill');
+const systemAudioToggle = document.getElementById('systemAudioToggle');
+const systemAudioRow = document.getElementById('systemAudioRow');
+const systemAudioStatusPill = document.getElementById('systemAudioStatusPill');
 const liveCameraPreview = document.getElementById('liveCameraPreview');
+let _cameraToggleInFlight = false;
+let _micToggleInFlight = false;
 const cameraPreviewVideo = document.getElementById('cameraPreviewVideo');
 const micVisualizer = document.getElementById('micVisualizer');
 const countdownOverlay = document.getElementById('countdownOverlay');
@@ -200,6 +209,7 @@ function hasMicForRecording() {
 }
 
 function updateOptionalMediaStatus() {
+  if (!cameraStatus || !cameraStatusText) return;
   const cam = hasCameraOverlay();
   const mic = hasMicForRecording();
   if (!cam && !mic) {
@@ -532,11 +542,11 @@ async function initTargetTab() {
 initTargetTab();
 
 // Event Listeners
-selectScreenBtn.addEventListener('click', selectScreen);
-enableCameraBtn.addEventListener('click', enableCameraVideo);
-enableMicBtn.addEventListener('click', enableMicrophone);
-startRecordingBtn.addEventListener('click', startRecording);
-stopRecordingBtn.addEventListener('click', stopRecording);
+selectScreenBtn?.addEventListener('click', selectScreen);
+enableCameraBtn?.addEventListener('click', enableCameraVideo);
+enableMicBtn?.addEventListener('click', enableMicrophone);
+startRecordingBtn?.addEventListener('click', startRecording);
+stopRecordingBtn?.addEventListener('click', stopRecording);
 
 // Adapt UI hints and permission guidance to active Browser (Chrome, Brave, Edge, Opera, Yandex, Vivaldi, Arc) and OS (macOS, Windows, Linux, ChromeOS)
 function applyPlatformAdaptiveUI() {
@@ -597,9 +607,9 @@ function applyPlatformAdaptiveUI() {
   // Adapt audio hint text and active recording subtext to active Chromium browser
   if (bName !== 'Chrome') {
     const audioHintText = document.getElementById('audioHintText');
-    if (audioHintText) {
+    if (audioHintText && (!systemAudioToggle || systemAudioToggle.checked)) {
       audioHintText.innerHTML =
-        `System Audio: Tick <strong>“Share audio”</strong> in ${bName} prompt`;
+        `Keep <strong>“Share audio”</strong> ticked in ${bName} prompt`;
     }
     const recSubtext = document.getElementById('recordingSurfaceSubtext');
     if (recSubtext) {
@@ -648,36 +658,140 @@ if (enableChromeThumbnailPickerBtn) {
   });
 }
 
-// Mode Switcher Listeners
-if (modeScreenOnly) {
-  modeScreenOnly.addEventListener('click', () => {
-    modeScreenOnly.classList.add('active');
-    if (modeScreenCam) modeScreenCam.classList.remove('active');
-    if (cameraVideoStream) {
-      cameraVideoStream.getTracks().forEach(t => t.stop());
-      cameraVideoStream = null;
+// Centralized Face Cam Toggle UI Sync ('off' | 'loading' | 'on')
+function syncFaceCamToggleUI(state) {
+  const isOn = state === 'on';
+  const isLoading = state === 'loading';
+  if (faceCamToggle) {
+    faceCamToggle.checked = isOn || isLoading;
+    faceCamToggle.disabled = isLoading;
+  }
+  if (faceCamRow) {
+    faceCamRow.classList.toggle('is-active', isOn);
+    faceCamRow.classList.toggle('is-loading', isLoading);
+  }
+  if (faceCamStatusPill) {
+    faceCamStatusPill.textContent = isLoading ? 'Connecting…' : (isOn ? 'Active' : 'Off');
+  }
+}
+
+// Face Cam Toggle Listener (Default: Screen Only; toggle ON activates Screen & Face Cam)
+if (faceCamToggle) {
+  faceCamToggle.addEventListener('change', async () => {
+    if (_cameraToggleInFlight) return;
+    _cameraToggleInFlight = true;
+    try {
+      if (faceCamToggle.checked) {
+        if (!cameraVideoStream) {
+          await enableCameraVideo();
+        } else {
+          syncFaceCamToggleUI('on');
+        }
+      } else {
+        if (cameraVideoStream) {
+          await enableCameraVideo(); // Cleanly stops tracks, clears srcObject, hides preview
+        } else {
+          const cameraWarning = document.getElementById('cameraPermissionWarning');
+          if (cameraWarning) cameraWarning.style.display = 'none';
+          syncFaceCamToggleUI('off');
+          updateOptionalMediaStatus();
+        }
+      }
+    } finally {
+      _cameraToggleInFlight = false;
     }
-    if (liveCameraPreview) liveCameraPreview.style.display = 'none';
-    if (cameraPreviewVideo) cameraPreviewVideo.srcObject = null;
-    const cameraWarning = document.getElementById('cameraPermissionWarning');
-    if (cameraWarning) cameraWarning.style.display = 'none';
-    if (enableCameraBtn) {
-      enableCameraBtn.disabled = false;
-      enableCameraBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.camera}</span> Enable Camera`;
-    }
-    updateOptionalMediaStatus();
   });
 }
 
-if (modeScreenCam) {
-  modeScreenCam.addEventListener('click', async () => {
-    modeScreenCam.classList.add('active');
-    if (modeScreenOnly) modeScreenOnly.classList.remove('active');
-    if (!cameraVideoStream) {
-      await enableCameraVideo();
+// Centralized Microphone Toggle UI Sync ('off' | 'loading' | 'on')
+function syncMicToggleUI(state) {
+  const isOn = state === 'on';
+  const isLoading = state === 'loading';
+  if (micToggle) {
+    micToggle.checked = isOn || isLoading;
+    micToggle.disabled = isLoading;
+  }
+  if (micRow) {
+    micRow.classList.toggle('is-active', isOn);
+    micRow.classList.toggle('is-loading', isLoading);
+  }
+  if (micStatusPill) {
+    micStatusPill.textContent = isLoading ? 'Connecting…' : (isOn ? 'Active' : 'Off');
+  }
+}
+
+if (micToggle) {
+  micToggle.addEventListener('change', async () => {
+    if (_micToggleInFlight) return;
+    _micToggleInFlight = true;
+    try {
+      if (micToggle.checked) {
+        if (!micStream) {
+          await enableMicrophone();
+        } else {
+          syncMicToggleUI('on');
+        }
+      } else {
+        if (micStream) {
+          await enableMicrophone(); // Cleanly stops tracks + RAF visualizer
+        } else {
+          const micWarning = document.getElementById('micPermissionWarning');
+          if (micWarning) micWarning.style.display = 'none';
+          syncMicToggleUI('off');
+          updateOptionalMediaStatus();
+        }
+      }
+    } finally {
+      _micToggleInFlight = false;
     }
   });
 }
+
+// Centralized System Audio Toggle Controller (persisted in localStorage, default ON)
+function isSystemAudioEnabled() {
+  return systemAudioToggle ? Boolean(systemAudioToggle.checked) : true;
+}
+
+function syncSystemAudioToggleUI() {
+  const enabled = isSystemAudioEnabled();
+  if (systemAudioRow) {
+    systemAudioRow.classList.toggle('is-active', enabled);
+  }
+  if (systemAudioStatusPill) {
+    systemAudioStatusPill.textContent = enabled ? 'On' : 'Off';
+  }
+  const audioHintText = document.getElementById('audioHintText');
+  if (audioHintText) {
+    const bName = RUNTIME_ENV?.browserName || 'Chrome';
+    audioHintText.innerHTML = enabled
+      ? `Keep <strong>“Share audio”</strong> ticked in ${bName} prompt`
+      : 'Computer &amp; tab audio muted during recording';
+  }
+}
+
+// Restore saved System Audio preference cleanly
+try {
+  const savedSysAudio = localStorage.getItem('cursordemo.systemAudioEnabled');
+  if (savedSysAudio === 'false' && systemAudioToggle) {
+    systemAudioToggle.checked = false;
+  }
+} catch (_) {}
+syncSystemAudioToggleUI();
+
+if (systemAudioToggle) {
+  systemAudioToggle.addEventListener('change', () => {
+    syncSystemAudioToggleUI();
+    try {
+      localStorage.setItem('cursordemo.systemAudioEnabled', systemAudioToggle.checked ? 'true' : 'false');
+    } catch (_) {}
+  });
+}
+
+// Prevent clicking the (i) info button inside System Audio label from accidentally toggling the switch
+document.getElementById('systemAudioInfoBtn')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+});
 
 // Global Keyboard Shortcuts (Space / Enter to Launch or Skip, Esc to Cancel Countdown or Modal)
 window.addEventListener('keydown', (e) => {
@@ -739,8 +853,14 @@ window.addEventListener('keydown', (e) => {
 async function selectScreen() {
   try {
     debugLog('[Record] Selecting screen...');
-    selectScreenBtn.disabled = true;
-    selectScreenBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.spinner}</span> Selecting...`;
+    if (selectScreenBtn) {
+      selectScreenBtn.disabled = true;
+      selectScreenBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.spinner}</span> Selecting...`;
+    }
+    if (startRecordingBtn && !isRecording) {
+      startRecordingBtn.disabled = true;
+      startRecordingBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.spinner}</span> Choose Screen...`;
+    }
 
     // If an existing stream is active, stop it before picking a new one
     if (mediaStream) {
@@ -753,7 +873,8 @@ async function selectScreen() {
     detectedVideoHeight = 0;
 
     // 3-tier progressive getDisplayMedia fallback chain across Chrome, Brave, Edge, Opera, Yandex, Vivaldi, Arc
-    // on macOS, Windows, Linux, and ChromeOS
+    // on macOS, Windows, Linux, and ChromeOS — respects the System Audio toggle cleanly
+    const wantSystemAudio = isSystemAudioEnabled();
     const displayMediaOptions = {
       video: {
         displaySurface: 'monitor',
@@ -761,7 +882,8 @@ async function selectScreen() {
         height: { ideal: 1080, max: 2160 },
         frameRate: { ideal: 30, max: 60 }
       },
-      audio: true, // Enable audio capture - user must select audio in picker
+      audio: wantSystemAudio,
+      systemAudio: wantSystemAudio ? 'include' : 'exclude',
       preferCurrentTab: false,
       selfBrowserSurface: 'exclude'
     };
@@ -776,21 +898,37 @@ async function selectScreen() {
       if (isUserCancelError(pickerErr)) {
         throw pickerErr;
       }
-      console.warn('[Record] Primary getDisplayMedia options rejected, retrying with { video: true, audio: true }:', pickerErr);
-      try {
-        mediaStream = await navigator.mediaDevices.getDisplayMedia({
-          video: true,
-          audio: true
-        });
-      } catch (fallbackAudioErr) {
-        if (isUserCancelError(fallbackAudioErr)) {
-          throw fallbackAudioErr;
+      console.warn('[Record] Primary getDisplayMedia options rejected, retrying with basic fallback:', pickerErr);
+      if (wantSystemAudio) {
+        try {
+          mediaStream = await navigator.mediaDevices.getDisplayMedia({
+            video: true,
+            audio: true
+          });
+        } catch (fallbackAudioErr) {
+          if (isUserCancelError(fallbackAudioErr)) {
+            throw fallbackAudioErr;
+          }
+          console.warn('[Record] Audio+video getDisplayMedia rejected, retrying with { video: true }:', fallbackAudioErr);
+          mediaStream = await navigator.mediaDevices.getDisplayMedia({
+            video: true
+          });
         }
-        console.warn('[Record] Audio+video getDisplayMedia rejected, retrying with { video: true }:', fallbackAudioErr);
+      } else {
         mediaStream = await navigator.mediaDevices.getDisplayMedia({
           video: true
         });
       }
+    }
+
+    // Hard mute guard: if user toggled System Audio OFF, strip any display audio tracks a browser may still attach
+    if (!wantSystemAudio && mediaStream) {
+      mediaStream.getAudioTracks().forEach((track) => {
+        try {
+          track.stop();
+          mediaStream.removeTrack(track);
+        } catch (_) {}
+      });
     }
 
     console.log('[Record] Screen selected!');
@@ -877,14 +1015,16 @@ async function selectScreen() {
       console.log('[Record] ✅ System/tab audio will be recorded');
     }
 
-    // Update UI
-    selectScreenBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.refresh}</span> Change Screen`;
-    selectScreenBtn.classList.remove('btn-primary');
-    selectScreenBtn.classList.add('btn-outline');
-    selectScreenBtn.disabled = false; // Allow user to click again to switch screens
+    // Update UI (null-safe for streamlined 1-click deck without Display Source tile)
+    if (selectScreenBtn) {
+      selectScreenBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.refresh}</span> Change Screen`;
+      selectScreenBtn.classList.remove('btn-primary');
+      selectScreenBtn.classList.add('btn-outline');
+      selectScreenBtn.disabled = false;
+    }
     document.getElementById('displayTile')?.classList.add('is-configured');
     
-    // Attach live screen thumbnail preview
+    // Attach live screen thumbnail preview if present
     const liveScreenPreview = document.getElementById('liveScreenPreview');
     const screenPreviewVideo = document.getElementById('screenPreviewVideo');
     const screenPreviewPillText = document.getElementById('screenPreviewPillText');
@@ -902,19 +1042,22 @@ async function selectScreen() {
       }
     }
     
-    screenStatus.style.display = 'inline-flex';
-    const hasAudio = mediaStream.getAudioTracks().length > 0;
-    const resInfo = (settings.width && settings.height) 
-      ? ` (${settings.width}×${settings.height}${settings.frameRate ? ` @ ${Math.round(settings.frameRate)}fps` : ''}${settings.width >= 3200 ? ' • 4K UHD' : (settings.width >= 2560 ? ' • 2K Retina' : '')})`
-      : '';
-    screenStatusText.textContent = hasAudio 
-      ? `Display & tab audio ready${resInfo}`
-      : `Display ready (no tab audio)${resInfo}`;
+    if (screenStatus && screenStatusText) {
+      screenStatus.style.display = 'inline-flex';
+      const hasAudio = mediaStream.getAudioTracks().length > 0;
+      const resInfo = (settings.width && settings.height) 
+        ? ` (${settings.width}×${settings.height}${settings.frameRate ? ` @ ${Math.round(settings.frameRate)}fps` : ''}${settings.width >= 3200 ? ' • 4K UHD' : (settings.width >= 2560 ? ' • 2K Retina' : '')})`
+        : '';
+      screenStatusText.textContent = hasAudio 
+        ? `Display & tab audio ready${resInfo}`
+        : `Display ready (no tab audio)${resInfo}`;
+    }
 
-    // Enable start recording button
-    startRecordingBtn.disabled = false;
-    startRecordingBtn.classList.remove('btn-outline');
-    startRecordingBtn.classList.add('btn-primary');
+    // Re-enable start recording button cleanly
+    if (startRecordingBtn) {
+      startRecordingBtn.disabled = false;
+      startRecordingBtn.innerHTML = '<span class="rec-pulse-icon"></span> Start Recording';
+    }
 
     // Check if the stream has visible video content (detect macOS black screen capture)
     const warningEl = document.getElementById('screenPermissionWarning');
@@ -927,11 +1070,12 @@ async function selectScreen() {
         console.warn('[Record] ⚠️ Black stream detected from getDisplayMedia! Likely macOS Screen Recording permission missing for Chrome');
         warningEl.style.display = 'block';
         document.getElementById('displayTile')?.classList.remove('is-configured');
-        // Allow user to re-select screen/tab easily
-        selectScreenBtn.disabled = false;
-        selectScreenBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.refresh}</span> Re-select Screen or Tab`;
-        selectScreenBtn.classList.remove('btn-outline');
-        selectScreenBtn.classList.add('btn-primary');
+        if (selectScreenBtn) {
+          selectScreenBtn.disabled = false;
+          selectScreenBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.refresh}</span> Re-select Screen or Tab`;
+          selectScreenBtn.classList.remove('btn-outline');
+          selectScreenBtn.classList.add('btn-primary');
+        }
       }
     }, 450);
 
@@ -948,11 +1092,17 @@ async function selectScreen() {
     return true;
 
   } catch (error) {
-    // Screen selection error
-    selectScreenBtn.disabled = false;
-    selectScreenBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.monitor}</span> Select Screen`;
-    selectScreenBtn.classList.add('btn-primary');
-    selectScreenBtn.classList.remove('btn-outline');
+    // Screen selection error or user cancelled picker
+    if (selectScreenBtn) {
+      selectScreenBtn.disabled = false;
+      selectScreenBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.monitor}</span> Select Screen`;
+      selectScreenBtn.classList.add('btn-primary');
+      selectScreenBtn.classList.remove('btn-outline');
+    }
+    if (startRecordingBtn && !isRecording) {
+      startRecordingBtn.disabled = false;
+      startRecordingBtn.innerHTML = '<span class="rec-pulse-icon"></span> Start Recording';
+    }
     document.getElementById('displayTile')?.classList.remove('is-configured');
     
     const errMsg = String(error && error.message ? error.message : '');
@@ -1068,8 +1218,7 @@ async function enableCameraVideo() {
     }
     enableCameraBtn.disabled = false;
     enableCameraBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.camera}</span> Enable Camera`;
-    if (modeScreenOnly) modeScreenOnly.classList.add('active');
-    if (modeScreenCam) modeScreenCam.classList.remove('active');
+    syncFaceCamToggleUI('off');
     updateOptionalMediaStatus();
     return;
   }
@@ -1078,6 +1227,7 @@ async function enableCameraVideo() {
     debugLog('[Record] Requesting camera (video only)...');
     enableCameraBtn.disabled = true;
     enableCameraBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.spinner}</span> Connecting...`;
+    syncFaceCamToggleUI('loading');
     if (cameraWarning) cameraWarning.style.display = 'none';
 
     // Progressive fallback: Try ideal HD 30fps webcam constraints first; fallback to generic video: true
@@ -1116,8 +1266,7 @@ async function enableCameraVideo() {
     if (cameraWarning) cameraWarning.style.display = 'none';
     enableCameraBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.close}</span> Turn Off`;
     enableCameraBtn.disabled = false;
-    if (modeScreenCam) modeScreenCam.classList.add('active');
-    if (modeScreenOnly) modeScreenOnly.classList.remove('active');
+    syncFaceCamToggleUI('on');
 
     cameraVideoStream.getVideoTracks()[0].onended = () => {
       console.log('[Record] Camera video ended by user or device');
@@ -1133,8 +1282,7 @@ async function enableCameraVideo() {
       }
       enableCameraBtn.disabled = false;
       enableCameraBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.camera}</span> Enable Camera`;
-      if (modeScreenOnly) modeScreenOnly.classList.add('active');
-      if (modeScreenCam) modeScreenCam.classList.remove('active');
+      syncFaceCamToggleUI('off');
       updateOptionalMediaStatus();
     };
 
@@ -1150,8 +1298,7 @@ async function enableCameraVideo() {
     if (liveCameraPreview) {
       liveCameraPreview.style.display = 'none';
     }
-    if (modeScreenOnly) modeScreenOnly.classList.add('active');
-    if (modeScreenCam) modeScreenCam.classList.remove('active');
+    syncFaceCamToggleUI('off');
 
     let msg = 'Could not access camera (' + (error?.name || 'Error') + '). Please ensure your webcam is connected.';
     if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
@@ -1176,25 +1323,35 @@ async function enableCameraVideo() {
 
 // Enable/disable microphone only — mixed into recording with screen audio & live visualizer
 async function enableMicrophone() {
+  const micWarning = document.getElementById('micPermissionWarning');
+  const micWarningText = document.getElementById('micWarningText');
+
   // If microphone already active, toggle it off / mute
   if (micStream) {
     console.log('[Record] Disabling/muting microphone...');
     stopMicVisualizer();
     micStream.getTracks().forEach((t) => t.stop());
     micStream = null;
-    document.getElementById('micTile')?.classList.remove('is-configured');
-    enableMicBtn.disabled = false;
-    enableMicBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.mic}</span> Enable Microphone`;
-    enableMicBtn.classList.add('btn-outline');
-    enableMicBtn.classList.remove('btn-primary');
+    if (micWarning) micWarning.style.display = 'none';
+    if (enableMicBtn) {
+      enableMicBtn.disabled = false;
+      enableMicBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.mic}</span> Enable Microphone`;
+      enableMicBtn.classList.add('btn-outline');
+      enableMicBtn.classList.remove('btn-primary');
+    }
+    syncMicToggleUI('off');
     updateOptionalMediaStatus();
     return;
   }
 
   try {
     debugLog('[Record] Requesting microphone (audio only)...');
-    enableMicBtn.disabled = true;
-    enableMicBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.spinner}</span> Connecting...`;
+    if (micWarning) micWarning.style.display = 'none';
+    if (enableMicBtn) {
+      enableMicBtn.disabled = true;
+      enableMicBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.spinner}</span> Connecting...`;
+    }
+    syncMicToggleUI('loading');
 
     try {
       micStream = await navigator.mediaDevices.getUserMedia({
@@ -1234,20 +1391,24 @@ async function enableMicrophone() {
           micStream.getTracks().forEach((t) => t.stop());
           micStream = null;
         }
-        document.getElementById('micTile')?.classList.remove('is-configured');
-        enableMicBtn.disabled = false;
-        enableMicBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.mic}</span> Enable Microphone`;
-        enableMicBtn.classList.add('btn-outline');
-        enableMicBtn.classList.remove('btn-primary');
+        if (enableMicBtn) {
+          enableMicBtn.disabled = false;
+          enableMicBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.mic}</span> Enable Microphone`;
+          enableMicBtn.classList.add('btn-outline');
+          enableMicBtn.classList.remove('btn-primary');
+        }
+        syncMicToggleUI('off');
         updateOptionalMediaStatus();
       };
     });
 
-    enableMicBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.check}</span> Mic Active (Mute)`;
-    enableMicBtn.classList.remove('btn-outline');
-    enableMicBtn.classList.add('btn-primary');
-    enableMicBtn.disabled = false;
-    document.getElementById('micTile')?.classList.add('is-configured');
+    if (enableMicBtn) {
+      enableMicBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.check}</span> Mic Active (Mute)`;
+      enableMicBtn.classList.remove('btn-outline');
+      enableMicBtn.classList.add('btn-primary');
+      enableMicBtn.disabled = false;
+    }
+    syncMicToggleUI('on');
 
     updateOptionalMediaStatus();
   } catch (error) {
@@ -1257,17 +1418,23 @@ async function enableMicrophone() {
       console.warn('[Record] Microphone error:', error?.name, error?.message);
     }
     stopMicVisualizer();
-    document.getElementById('micTile')?.classList.remove('is-configured');
-    enableMicBtn.disabled = false;
-    enableMicBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.mic}</span> Enable Microphone`;
-    enableMicBtn.classList.add('btn-outline');
-    enableMicBtn.classList.remove('btn-primary');
-    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
-      alert('Microphone permission denied. Allow microphone access to record your voice.');
-    } else if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
-      alert('No microphone found. Connect a microphone to record voice.');
-    } else {
-      alert('Failed to enable microphone: ' + error.message);
+    if (enableMicBtn) {
+      enableMicBtn.disabled = false;
+      enableMicBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.mic}</span> Enable Microphone`;
+      enableMicBtn.classList.add('btn-outline');
+      enableMicBtn.classList.remove('btn-primary');
+    }
+    syncMicToggleUI('off');
+
+    let msg = '<strong>Microphone error:</strong> ' + (error?.message || 'Could not enable microphone.');
+    if (error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError') {
+      msg = `<strong>Microphone permission blocked:</strong> Allow microphone access in the ${RUNTIME_ENV.browserName} address bar to record your voice.`;
+    } else if (error?.name === 'NotFoundError' || error?.name === 'DevicesNotFoundError') {
+      msg = '<strong>No microphone found:</strong> Please connect a microphone or headset to record your voice.';
+    }
+    if (micWarning && micWarningText) {
+      micWarningText.innerHTML = msg;
+      micWarning.style.display = 'block';
     }
   }
 }
@@ -1291,20 +1458,27 @@ function resetOptionalMediaUI() {
     cameraPreviewVideo.srcObject = null;
   }
 
-  document.getElementById('micTile')?.classList.remove('is-configured');
   const cameraWarning = document.getElementById('cameraPermissionWarning');
   if (cameraWarning) cameraWarning.style.display = 'none';
-  enableCameraBtn.disabled = false;
-  enableCameraBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.camera}</span> Enable Camera`;
-  enableMicBtn.disabled = false;
-  enableMicBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.mic}</span> Enable Microphone`;
-  enableMicBtn.classList.add('btn-outline');
-  enableMicBtn.classList.remove('btn-primary');
-  cameraStatus.style.display = 'none';
-  cameraStatus.classList.remove('is-muted');
+  const micWarning = document.getElementById('micPermissionWarning');
+  if (micWarning) micWarning.style.display = 'none';
+  if (enableCameraBtn) {
+    enableCameraBtn.disabled = false;
+    enableCameraBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.camera}</span> Enable Camera`;
+  }
+  if (enableMicBtn) {
+    enableMicBtn.disabled = false;
+    enableMicBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.mic}</span> Enable Microphone`;
+    enableMicBtn.classList.add('btn-outline');
+    enableMicBtn.classList.remove('btn-primary');
+  }
+  if (cameraStatus) {
+    cameraStatus.style.display = 'none';
+    cameraStatus.classList.remove('is-muted');
+  }
 
-  if (modeScreenOnly) modeScreenOnly.classList.add('active');
-  if (modeScreenCam) modeScreenCam.classList.remove('active');
+  syncFaceCamToggleUI('off');
+  syncMicToggleUI('off');
 }
 
 // Reset UI when stream ends
@@ -1312,20 +1486,24 @@ function resetUI() {
   document.getElementById('displayTile')?.classList.remove('is-configured');
   const screenWarning = document.getElementById('screenPermissionWarning');
   if (screenWarning) screenWarning.style.display = 'none';
-  selectScreenBtn.disabled = false;
-  selectScreenBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.monitor}</span> Select Screen`;
-  selectScreenBtn.classList.add('btn-primary');
-  selectScreenBtn.classList.remove('btn-outline');
+  if (selectScreenBtn) {
+    selectScreenBtn.disabled = false;
+    selectScreenBtn.innerHTML = `<span class="btn-icon">${UI_ICONS.monitor}</span> Select Screen`;
+    selectScreenBtn.classList.add('btn-primary');
+    selectScreenBtn.classList.remove('btn-outline');
+  }
   
   const liveScreenPreview = document.getElementById('liveScreenPreview');
   const screenPreviewVideo = document.getElementById('screenPreviewVideo');
   if (liveScreenPreview) liveScreenPreview.style.display = 'none';
   if (screenPreviewVideo) screenPreviewVideo.srcObject = null;
   
-  startRecordingBtn.disabled = false;
-  startRecordingBtn.innerHTML = '<span class="rec-pulse-icon"></span> Start Recording';
+  if (startRecordingBtn) {
+    startRecordingBtn.disabled = false;
+    startRecordingBtn.innerHTML = '<span class="rec-pulse-icon"></span> Start Recording';
+  }
   
-  screenStatus.style.display = 'none';
+  if (screenStatus) screenStatus.style.display = 'none';
   mediaStream = null;
   
   resetOptionalMediaUI();
@@ -1349,6 +1527,18 @@ function runCountdown(seconds = 3) {
     // Hide pre-recording camera preview bubble before countdown so it never gets captured into Frame 0
     if (liveCameraPreview) liveCameraPreview.style.display = 'none';
     if (cameraOverlay) cameraOverlay.classList.remove('active');
+
+    // Show smart "Click Hide" pointer right above Chrome's bottom sharing bar for Entire Screen / Window captures
+    const hideBarTip = document.getElementById('countdownHideBarTip');
+    const hideBarTipText = document.getElementById('countdownHideBarTipText');
+    if (hideBarTip) {
+      const showBarTip = detectedDisplaySurface !== 'browser';
+      if (showBarTip && hideBarTipText) {
+        const bName = RUNTIME_ENV?.browserName || 'Chrome';
+        hideBarTipText.innerHTML = `Tip: Click <strong>“Hide”</strong> on ${bName}’s white bar below for a clean recording`;
+      }
+      hideBarTip.classList.toggle('visible', showBarTip);
+    }
 
     countdownActive = true;
     overlay.classList.add('active');
@@ -1390,6 +1580,7 @@ function runCountdown(seconds = 3) {
       countdownActive = false;
       if (timerId) clearInterval(timerId);
       overlay.classList.remove('active');
+      document.getElementById('countdownHideBarTip')?.classList.remove('visible');
       countdownCancelFn = null;
       if (!proceed && hasCameraOverlay() && liveCameraPreview) {
         liveCameraPreview.style.display = 'flex';
@@ -1458,7 +1649,20 @@ async function startRecording() {
   if (useCountdown) {
     const proceed = await runCountdown(3);
     if (!proceed) {
-      console.log('[Record] Countdown cancelled by user');
+      console.log('[Record] Countdown cancelled by user — releasing temporary screen share stream');
+      if (mediaStream) {
+        try {
+          mediaStream.getTracks().forEach(t => {
+            t.onended = null;
+            t.stop();
+          });
+        } catch (_) {}
+        mediaStream = null;
+      }
+      if (startRecordingBtn) {
+        startRecordingBtn.disabled = false;
+        startRecordingBtn.innerHTML = '<span class="rec-pulse-icon"></span> Start Recording';
+      }
       return;
     }
   }
@@ -3183,7 +3387,7 @@ function setupDiscordAndWelcomeUI() {
   document.getElementById('welcomeDontShowAgainBtn')?.addEventListener('click', () => closeWelcomeModal(true));
   document.getElementById('welcomeStartRecordingBtn')?.addEventListener('click', () => {
     closeWelcomeModal(false);
-    selectScreenBtn?.focus();
+    startRecordingBtn?.focus();
   });
 
   // Video card click guard when GUIDE_YOUTUBE_URL is not yet configured

@@ -411,69 +411,186 @@
       line-height: 1.35;
     }
 
-    /* ========== RECORDING MODE SWITCHER ========== */
-    .mode-switcher {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      background: var(--bg-well);
-      padding: 4px;
-      border-radius: 13px;
-      border: 1px solid rgba(255, 255, 255, 0.065);
-      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
-      margin-bottom: 12px;
-      gap: 4px;
+    /* ========== UNIFIED STUDIO TOGGLE STACK (FACE CAM · MICROPHONE · SYSTEM AUDIO) ========== */
+    .studio-toggle-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 10px;
     }
 
-    .mode-tab {
+    .studio-toggle-row {
       display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 8px 12px;
-      border-radius: 9px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text-secondary);
-      font-size: 13px;
-      font-weight: 600;
-      font-family: inherit;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 14px;
+      border-radius: 13px;
+      background: var(--bg-tile);
+      border: 1px solid var(--border-hairline);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
       cursor: pointer;
-      transition: all 0.16s ease;
-      white-space: nowrap;
+      user-select: none;
+      position: relative;
+      transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .studio-toggle-row:hover {
+      background: var(--bg-tile-hover);
+      border-color: var(--border-strong);
+    }
+
+    .studio-toggle-row.is-active {
+      border-color: rgba(16, 185, 129, 0.42);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.08) 0%, rgba(16, 185, 129, 0.025) 100%);
+      box-shadow:
+        0 0 22px -6px rgba(16, 185, 129, 0.2),
+        inset 0 1px 0 rgba(52, 211, 153, 0.16);
+    }
+
+    .studio-toggle-row.is-loading {
+      cursor: wait;
+      opacity: 0.92;
+    }
+
+    .toggle-row-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
       min-width: 0;
     }
 
-    .mode-tab:hover:not(.active) {
+    .toggle-row-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.085);
+      display: flex;
+      align-items: center;
+      justify-content: center;
       color: var(--text-primary);
-      background: rgba(255, 255, 255, 0.025);
+      flex-shrink: 0;
+      transition: all 0.18s ease;
     }
 
-    .mode-tab.active {
-      background: linear-gradient(180deg, #1d2231 0%, #151824 100%);
-      color: #ffffff;
-      border-color: rgba(255, 255, 255, 0.11);
-      box-shadow:
-        0 4px 12px rgba(0, 0, 0, 0.45),
-        inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    }
-
-    .mode-tab.active .svg-icon {
+    .studio-toggle-row.is-active .toggle-row-icon {
       color: var(--accent-bright);
+      background: rgba(16, 185, 129, 0.15);
+      border-color: rgba(52, 211, 153, 0.38);
     }
 
-    .mode-subtag {
-      font-size: 10.5px;
-      font-weight: 500;
+    .toggle-row-title {
+      font-size: 13px;
+      font-weight: 650;
+      color: #ffffff;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      line-height: 1.25;
+      flex-wrap: wrap;
+    }
+
+    .toggle-row-desc {
+      font-size: 11.5px;
       color: var(--text-muted);
+      line-height: 1.3;
+      margin-top: 2px;
+    }
+
+    .toggle-row-desc strong {
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .toggle-row-tag {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-secondary);
       padding: 1px 6px;
-      border-radius: 4px;
-      background: rgba(255, 255, 255, 0.04);
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .studio-toggle-row.is-active .toggle-row-tag {
+      color: #a7f3d0;
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(52, 211, 153, 0.34);
+    }
+
+    .toggle-row-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
       flex-shrink: 0;
     }
 
-    .mode-tab.active .mode-subtag {
-      color: #a7f3d0;
-      background: rgba(16, 185, 129, 0.14);
+    .toggle-status-pill {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: all 0.16s ease;
+    }
+
+    .studio-toggle-row.is-active .toggle-status-pill {
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.15);
+      border-color: rgba(52, 211, 153, 0.35);
+    }
+
+    .studio-switch {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 38px;
+      height: 21px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      flex-shrink: 0;
+    }
+
+    .studio-switch::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #e5e7eb;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+      transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background 0.18s ease;
+    }
+
+    .studio-switch:checked {
+      background: var(--accent);
+      border-color: var(--accent-bright);
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.38);
+    }
+
+    .studio-switch:checked::after {
+      transform: translateX(17px);
+      background: #ffffff;
+    }
+
+    .studio-switch:focus-visible {
+      outline: 2px solid var(--accent-bright);
+      outline-offset: 2px;
+    }
+
+    .studio-switch:disabled {
+      opacity: 0.6;
+      cursor: wait;
     }
 
     /* ========== STUDIO CONTROLS GRID ========== */
@@ -860,56 +977,33 @@
       transform: scaleX(-1);
     }
 
-    /* ========== LIVE SCREEN SELECTION THUMBNAIL ========== */
-    .screen-setup-preview {
-      display: none;
-      position: relative;
-      width: 100%;
-      height: 96px;
-      border-radius: 12px;
-      overflow: hidden;
-      background: #05070c;
-      border: 1px solid rgba(16, 185, 129, 0.35);
-      margin: 10px 0 12px;
-      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      transition: all 0.25s ease;
+    /* ========== FULL-WIDTH MICROPHONE ROW ========== */
+    .mic-tile-row {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 10px 14px;
     }
 
-    .screen-setup-preview video {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      background: #05070c;
-      display: block;
-    }
-
-    .screen-preview-pill {
-      position: absolute;
-      top: 6px;
-      left: 8px;
+    .mic-row-right {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 3px 8px;
-      border-radius: 6px;
-      background: rgba(6, 7, 10, 0.82);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border: 1px solid rgba(16, 185, 129, 0.3);
-      font-size: 10.5px;
-      font-weight: 600;
-      color: var(--accent-bright);
-      letter-spacing: 0.02em;
-      pointer-events: none;
+      gap: 10px;
+      flex-shrink: 0;
     }
 
-    .screen-preview-live-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--accent);
-      box-shadow: 0 0 6px var(--accent);
-      animation: pulseBadge 1.8s ease-in-out infinite;
+    .mic-tile-row .btn {
+      width: auto;
+      padding: 8px 14px;
+      white-space: nowrap;
+    }
+
+    .mic-row-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
     }
 
     /* ========== SUBTLE AUDIO HINT MICRO-COPY ========== */
@@ -1316,6 +1410,58 @@
 
     .countdown-overlay.active {
       display: flex;
+    }
+
+    @keyframes hideTipBounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(5px); }
+    }
+
+    .countdown-hide-bar-tip {
+      position: fixed;
+      bottom: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      z-index: 2010;
+      pointer-events: none;
+      max-width: calc(100vw - 32px);
+    }
+
+    .countdown-hide-bar-tip.visible {
+      display: flex;
+    }
+
+    .countdown-hide-bar-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: rgba(12, 16, 26, 0.92);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65), 0 0 20px rgba(16, 185, 129, 0.22);
+      font-size: 12.5px;
+      font-weight: 550;
+      color: #e5e7eb;
+      white-space: nowrap;
+    }
+
+    .countdown-hide-bar-pill strong {
+      color: #6ee7b7;
+      font-weight: 700;
+    }
+
+    .countdown-hide-bar-arrow {
+      color: #34d399;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      animation: hideTipBounce 1.1s ease-in-out infinite;
+      filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.6));
     }
 
     .countdown-circle {
@@ -2432,119 +2578,82 @@
         </div>
       </div>
 
-      <!-- Mode Switcher -->
-      <div class="mode-switcher" role="group" aria-label="Recording mode">
-        <button type="button" class="mode-tab active" id="modeScreenOnly">
-          <svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="2" y="3" width="20" height="14" rx="2.5"/>
-            <line x1="8" y1="21" x2="16" y2="21"/>
-            <line x1="12" y1="17" x2="12" y2="21"/>
-          </svg>
-          <span>Screen Only</span>
-        </button>
-        <button type="button" class="mode-tab" id="modeScreenCam">
-          <svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M22 11V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h7"/>
-            <circle cx="18" cy="17" r="4"/>
-            <circle cx="18" cy="17" r="1.2" fill="currentColor"/>
-          </svg>
-          <span>Screen &amp; Face Cam</span>
-          <span class="mode-subtag">PiP</span>
-        </button>
-      </div>
+      <!-- Direct Studio Toggle Stack (Screen Only by Default) -->
+      <div class="studio-toggle-stack">
+        <!-- Row 1: Face Cam (PiP) Toggle -->
+        <label class="studio-toggle-row" id="faceCamRow" for="faceCamToggle">
+          <div class="toggle-row-left">
+            <div class="toggle-row-icon" aria-hidden="true">
+              <svg class="svg-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 11V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h7"/>
+                <circle cx="18" cy="17" r="4"/>
+                <circle cx="18" cy="17" r="1.2" fill="currentColor"/>
+              </svg>
+            </div>
+            <div>
+              <div class="toggle-row-title">
+                <span>Face Cam</span>
+                <span class="toggle-row-tag">PiP</span>
+              </div>
+              <div class="toggle-row-desc">Screen only by default — toggle on to record a movable 1:1 face bubble</div>
+            </div>
+          </div>
+          <div class="toggle-row-right">
+            <span class="toggle-status-pill" id="faceCamStatusPill">Off</span>
+            <input type="checkbox" id="faceCamToggle" class="studio-switch" role="switch" aria-label="Enable Face Cam Picture-in-Picture">
+          </div>
+        </label>
 
-      <div id="cameraPermissionWarning" class="warning-callout" style="display: none; margin-bottom: 14px;">
-        <span id="cameraWarningText"><strong>Camera access required:</strong> Please allow camera access in the browser permission prompt or check macOS System Settings → Privacy &amp; Security → Camera.</span>
-        <div class="warning-discord-row">
-          <span>Camera still not working?</span>
-          <a href="https://discord.gg/gwATujg6yq" target="_blank" rel="noopener noreferrer" data-discord-link="true" class="warning-discord-link">💬 Get instant help on Discord →</a>
+        <div id="cameraPermissionWarning" class="warning-callout" style="display: none;">
+          <span id="cameraWarningText"><strong>Camera access required:</strong> Please allow camera access in the browser permission prompt or check macOS System Settings → Privacy &amp; Security → Camera.</span>
+          <div class="warning-discord-row">
+            <span>Camera still not working?</span>
+            <a href="https://discord.gg/gwATujg6yq" target="_blank" rel="noopener noreferrer" data-discord-link="true" class="warning-discord-link">💬 Get instant help on Discord →</a>
+          </div>
         </div>
-      </div>
 
-      <!-- Studio Controls Grid -->
-      <div class="studio-grid">
-
-        <!-- Tile 1: Display Source -->
-        <div class="studio-tile" id="displayTile">
-          <div class="tile-header">
-            <div class="tile-title-group">
-              <div class="tile-icon">
-                <svg class="svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="2" y="3" width="20" height="14" rx="2.5"/>
-                  <path d="M8 21h8"/>
-                  <path d="M12 17v4"/>
-                </svg>
-              </div>
-              <div>
-                <div class="tile-title">Display Source</div>
-                <div class="tile-desc">Entire screen, window, or tab</div>
-              </div>
+        <!-- Live Camera Bubble Preview (Shown when Face Cam toggled ON) -->
+        <div id="liveCameraPreview" class="camera-setup-preview" style="margin-bottom: 0;">
+          <div class="camera-bubble-thumb">
+            <video id="cameraPreviewVideo" autoplay muted playsinline></video>
+          </div>
+          <div>
+            <div style="font-size: 12.5px; font-weight: 600; color: #ffffff; margin-bottom: 2px;">
+              Camera Overlay Active
+            </div>
+            <div style="font-size: 11px; color: var(--text-secondary); line-height: 1.3;">
+              Recorded on a separate studio track — customizable &amp; repositionable in Editor.
             </div>
           </div>
-
-          <!-- Live Screen Preview Thumbnail (Shown when screen is selected) -->
-          <div id="liveScreenPreview" class="screen-setup-preview">
-            <video id="screenPreviewVideo" autoplay muted playsinline></video>
-            <div class="screen-preview-pill">
-              <span class="screen-preview-live-dot"></span>
-              <span id="screenPreviewPillText">Active Capture</span>
-            </div>
-          </div>
-
-          <div id="screenStatus" class="status-badge" style="display: none;">
-            <span class="dot"></span>
-            <span id="screenStatusText">Ready</span>
-          </div>
-
-          <button id="selectScreenBtn" class="btn btn-primary" type="button">
+          <button id="enableCameraBtn" class="btn btn-outline" style="width: auto; margin-left: auto; padding: 7px 12px; font-size: 11.5px;" type="button">
             <span class="btn-icon">
-              <svg class="svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="2" y="3" width="20" height="14" rx="2.5"/>
-                <line x1="8" y1="21" x2="16" y2="21"/>
-                <line x1="12" y1="17" x2="12" y2="21"/>
+              <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
               </svg>
             </span>
-            Select Screen
+            Turn Off
           </button>
-
-          <div id="macPickerTip" class="picker-hint-box" style="display: none;">
-            <div id="macPickerTipText">
-              <strong>Seeing “Choose a screen” instead of Screen 1 / Screen 2 thumbnails?</strong><br>
-              • Click the green <strong>Choose a screen</strong> button in Chrome’s popup to pick your screen, <em>or</em><br>
-              • Disable Chrome’s macOS 15 picker flag (<code>Use ScreenCaptureKit picker for stream selection</code>) to show <strong>Screen 1 / Screen 2</strong> thumbnails inside the dialog:
-            </div>
-            <button type="button" id="enableChromeThumbnailPickerBtn" class="picker-flag-btn" title="Opens chrome://flags/#use-sc-content-sharing-picker — set 'Use ScreenCaptureKit picker for stream selection' to Disabled and relaunch Chrome">
-              <span>Restore Screen 1 / Screen 2 Thumbnails in Chrome</span>
-              <span aria-hidden="true">→</span>
-            </button>
-          </div>
-
-          <div id="screenPermissionWarning" class="warning-callout" style="display: none;">
-            <span id="screenWarningText"><strong>Black screen detected:</strong> macOS requires Screen Recording permission for Chrome in System Settings → Privacy &amp; Security. You can also re-select a specific <strong>Chrome Tab</strong>.</span>
-            <div class="warning-discord-row">
-              <span>Still seeing a black screen?</span>
-              <a href="https://discord.gg/gwATujg6yq" target="_blank" rel="noopener noreferrer" data-discord-link="true" id="screenWarningDiscordLink" class="warning-discord-link">💬 Join Discord for Support →</a>
-            </div>
-          </div>
         </div>
 
-        <!-- Tile 2: Microphone Audio -->
-        <div class="studio-tile" id="micTile">
-          <div class="tile-header">
-            <div class="tile-title-group">
-              <div class="tile-icon">
-                <svg class="svg-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-                  <line x1="12" y1="19" x2="12" y2="22"/>
-                </svg>
-              </div>
-              <div>
-                <div class="tile-title">Microphone <span class="tile-chip optional">Optional</span></div>
-                <div class="tile-desc">Mix your voice with screen audio</div>
-              </div>
+        <!-- Row 2: Microphone Voice Toggle + Live VU Meter -->
+        <label class="studio-toggle-row" id="micRow" for="micToggle">
+          <div class="toggle-row-left">
+            <div class="toggle-row-icon" aria-hidden="true">
+              <svg class="svg-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="22"/>
+              </svg>
             </div>
-
+            <div>
+              <div class="toggle-row-title">
+                <span>Microphone</span>
+                <span class="toggle-row-tag">Voice</span>
+              </div>
+              <div class="toggle-row-desc">Record and mix your voice with studio noise suppression</div>
+            </div>
+          </div>
+          <div class="toggle-row-right">
             <!-- Live Equalizer Bars -->
             <div class="audio-visualizer" id="micVisualizer" title="Microphone input level">
               <div class="audio-bar"></div>
@@ -2554,26 +2663,60 @@
               <div class="audio-bar"></div>
               <div class="audio-bar"></div>
             </div>
+            <span class="toggle-status-pill" id="micStatusPill">Off</span>
+            <input type="checkbox" id="micToggle" class="studio-switch" role="switch" aria-label="Enable Microphone Voice Recording">
           </div>
+        </label>
 
-          <div id="cameraStatus" class="status-badge" style="display: none;">
-            <span class="dot"></span>
-            <span id="cameraStatusText">Mic enabled</span>
-          </div>
-
-          <button id="enableMicBtn" class="btn btn-outline" type="button">
-            <span class="btn-icon">
-              <svg class="svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-                <line x1="12" y1="19" x2="12" y2="22"/>
-              </svg>
-            </span>
-            Enable Microphone
-          </button>
+        <div id="micPermissionWarning" class="warning-callout" style="display: none;">
+          <span id="micWarningText"><strong>Microphone unavailable:</strong> Please allow microphone access in the browser permission prompt or verify your mic is connected.</span>
         </div>
 
-        <!-- Tile 3: Quality Preset (Span 2) -->
+        <!-- Row 3: System Audio Toggle + Custom Glassmorphism (i) Tooltip -->
+        <label class="studio-toggle-row is-active" id="systemAudioRow" for="systemAudioToggle">
+          <div class="toggle-row-left">
+            <div class="toggle-row-icon" aria-hidden="true">
+              <svg class="svg-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+              </svg>
+            </div>
+            <div>
+              <div class="toggle-row-title">
+                <span>System Audio</span>
+                <div class="info-bubble-wrap" id="systemAudioInfoWrap">
+                  <button type="button" class="info-bubble" id="systemAudioInfoBtn" aria-label="System audio capture instructions">
+                    <svg class="svg-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10"/>
+                      <line x1="12" y1="16" x2="12" y2="12"/>
+                      <line x1="12" y1="8" x2="12.01" y2="8"/>
+                    </svg>
+                  </button>
+                  <div class="studio-tooltip" role="tooltip">
+                    <div class="tooltip-header">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                      <span>Capturing Internal Sound</span>
+                    </div>
+                    <div class="tooltip-body">
+                      When the browser dialog asks what to share, keep <strong>“Share audio”</strong> (or <em>“Also share system audio”</em>) ticked to capture computer sound. Turn this switch <strong>Off</strong> to mute desktop audio completely.
+                    </div>
+                    <div class="tooltip-arrow"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="toggle-row-desc" id="audioHintText">Keep <strong>“Share audio”</strong> ticked in Chrome prompt</div>
+            </div>
+          </div>
+          <div class="toggle-row-right">
+            <span class="toggle-status-pill" id="systemAudioStatusPill">On</span>
+            <input type="checkbox" id="systemAudioToggle" class="studio-switch" role="switch" checked aria-label="Capture System and Tab Audio">
+          </div>
+        </label>
+      </div>
+
+      <!-- Quality Preset Row -->
+      <div class="studio-grid" style="margin-bottom: 10px;">
         <div class="studio-tile span-2 quality-tile">
           <div class="tile-title-group">
             <div class="tile-icon">
@@ -2607,59 +2750,26 @@
             </div>
           </div>
         </div>
-
       </div>
 
-      <!-- Live Camera Bubble Preview (Shown when Camera enabled) -->
-      <div id="liveCameraPreview" class="camera-setup-preview">
-        <div class="camera-bubble-thumb">
-          <video id="cameraPreviewVideo" autoplay muted playsinline></video>
+      <!-- Platform & Permission Guards (Hidden by default; shown on macOS picker/black-screen issues) -->
+      <div id="macPickerTip" class="picker-hint-box" style="display: none; margin-bottom: 10px;">
+        <div id="macPickerTipText">
+          <strong>Seeing “Choose a screen” instead of Screen 1 / Screen 2 thumbnails?</strong><br>
+          • Click the green <strong>Choose a screen</strong> button in Chrome’s popup to pick your screen, <em>or</em><br>
+          • Disable Chrome’s macOS 15 picker flag (<code>Use ScreenCaptureKit picker for stream selection</code>) to show <strong>Screen 1 / Screen 2</strong> thumbnails inside the dialog:
         </div>
-        <div>
-          <div style="font-size: 12.5px; font-weight: 600; color: #ffffff; margin-bottom: 2px;">
-            Camera Overlay Active
-          </div>
-          <div style="font-size: 11px; color: var(--text-secondary); line-height: 1.3;">
-            Recorded on a separate studio track — customizable &amp; repositionable in Editor.
-          </div>
-        </div>
-        <button id="enableCameraBtn" class="btn btn-outline" style="width: auto; margin-left: auto; padding: 7px 12px; font-size: 11.5px;" type="button">
-          <span class="btn-icon">
-            <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
-            </svg>
-          </span>
-          Turn Off
+        <button type="button" id="enableChromeThumbnailPickerBtn" class="picker-flag-btn" title="Opens chrome://flags/#use-sc-content-sharing-picker — set 'Use ScreenCaptureKit picker for stream selection' to Disabled and relaunch Chrome">
+          <span>Restore Screen 1 / Screen 2 Thumbnails in Chrome</span>
+          <span aria-hidden="true">→</span>
         </button>
       </div>
 
-      <!-- Subtle Smart Audio Micro-copy with Custom Studio Tooltip -->
-      <div class="audio-hint-row" id="audioHintRow">
-        <span class="audio-hint-icon" aria-hidden="true">
-          <svg class="svg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-          </svg>
-        </span>
-        <span id="audioHintText">System Audio: Tick <strong>“Share audio”</strong> in Chrome prompt</span>
-        <div class="info-bubble-wrap">
-          <button type="button" class="info-bubble" aria-label="Audio sharing instructions">
-            <svg class="svg-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="10"/>
-              <line x1="12" y1="16" x2="12" y2="12"/>
-              <line x1="12" y1="8" x2="12.01" y2="8"/>
-            </svg>
-          </button>
-          <div class="studio-tooltip" role="tooltip">
-            <div class="tooltip-header">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-              <span>Capturing Internal Sound</span>
-            </div>
-            <div class="tooltip-body">
-              When the browser dialog asks what to share, tick <strong>“Share audio”</strong> (or <em>“Also share system audio”</em>) at the bottom left to capture computer sound alongside your microphone.
-            </div>
-            <div class="tooltip-arrow"></div>
-          </div>
+      <div id="screenPermissionWarning" class="warning-callout" style="display: none; margin-bottom: 10px;">
+        <span id="screenWarningText"><strong>Black screen detected:</strong> macOS requires Screen Recording permission for Chrome in System Settings → Privacy &amp; Security. You can also re-select a specific <strong>Chrome Tab</strong>.</span>
+        <div class="warning-discord-row">
+          <span>Still seeing a black screen?</span>
+          <a href="https://discord.gg/gwATujg6yq" target="_blank" rel="noopener noreferrer" data-discord-link="true" id="screenWarningDiscordLink" class="warning-discord-link">💬 Join Discord for Support →</a>
         </div>
       </div>
 
@@ -2706,6 +2816,19 @@
       <button type="button" id="skipCountdownBtn" class="btn btn-outline" style="width: auto; padding: 7px 16px; font-size: 12px;">
         Skip (Space) · Esc to Cancel
       </button>
+    </div>
+
+    <!-- Smart Reminder directly above Chrome's OS-level bottom sharing bar (Entire Screen / Window only) -->
+    <div id="countdownHideBarTip" class="countdown-hide-bar-tip" aria-live="polite">
+      <div class="countdown-hide-bar-pill">
+        <span id="countdownHideBarTipText">Tip: Click <strong>“Hide”</strong> on Chrome’s white bar below for a clean recording</span>
+      </div>
+      <span class="countdown-hide-bar-arrow" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"/>
+          <polyline points="19 12 12 19 5 12"/>
+        </svg>
+      </span>
     </div>
   </div>
 
